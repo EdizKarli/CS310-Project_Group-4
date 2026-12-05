@@ -11,7 +11,36 @@ class Movie {
     this.summary = '',
   });
 
-  final int id;
+  factory Movie.fromMap(String id, Map<String, dynamic> map) {
+    final int reviewCount = (map['reviewCount'] as num?)?.toInt() ?? 0;
+    final num ratingTotal = map['ratingTotal'] as num? ?? 0;
+    return Movie(
+      id: id,
+      title: map['title'] as String? ?? 'Untitled',
+      year: (map['year'] as num?)?.toInt() ?? 0,
+      genres: List<String>.from(map['genres'] as List? ?? <String>[]),
+      rating: reviewCount == 0 ? 0 : ratingTotal / reviewCount,
+      reviewCount: reviewCount,
+      debateCount: (map['debateCount'] as num?)?.toInt() ?? 0,
+      posterUrl: map['posterUrl'] as String?,
+      summary: map['summary'] as String? ?? '',
+    );
+  }
+
+  Map<String, dynamic> toMap() {
+    return <String, dynamic>{
+      'title': title,
+      'year': year,
+      'genres': genres,
+      'reviewCount': reviewCount,
+      'ratingTotal': rating * reviewCount,
+      'debateCount': debateCount,
+      'posterUrl': posterUrl,
+      'summary': summary,
+    };
+  }
+
+  final String id;
   final String title;
   final int year;
   final List<String> genres;
@@ -129,7 +158,7 @@ List<Movie> trendingMovies(List<Movie> movies, {int count = 6}) {
 /// Placeholder data until movies are loaded from Firebase in Step 3.
 const List<Movie> sampleMovies = <Movie>[
   Movie(
-    id: 1,
+    id: 'inception',
     title: 'Inception',
     year: 2010,
     genres: <String>['Sci-Fi', 'Action'],
@@ -145,7 +174,7 @@ const List<Movie> sampleMovies = <Movie>[
         'what is real.',
   ),
   Movie(
-    id: 2,
+    id: 'parasite',
     title: 'Parasite',
     year: 2019,
     genres: <String>['Thriller', 'Drama'],
@@ -161,7 +190,7 @@ const List<Movie> sampleMovies = <Movie>[
         'thriller.',
   ),
   Movie(
-    id: 3,
+    id: 'whiplash',
     title: 'Whiplash',
     year: 2014,
     genres: <String>['Drama', 'Music'],

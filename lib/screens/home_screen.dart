@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/counter_review.dart';
 import '../models/movie.dart';
 import '../models/review.dart';
+import '../services/movie_service.dart';
 import '../utils/app_colors.dart';
 import '../utils/app_styles.dart';
 import '../widgets/app_bottom_nav.dart';
@@ -17,9 +18,14 @@ import 'reviews_screen.dart';
 import 'search_results_screen.dart';
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key, this.username = 'cinedeb_user'});
+  const HomeScreen({
+    super.key,
+    this.username = 'cinedeb_user',
+    this.moviesStream,
+  });
 
   final String username;
+  final Stream<List<Movie>>? moviesStream;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -36,7 +42,9 @@ class _HotDebate {
 class _HomeScreenState extends State<HomeScreen> {
   final TextEditingController _searchController = TextEditingController();
 
-  final List<Movie> _movies = sampleMovies;
+  late final Stream<List<Movie>> _moviesStream =
+      widget.moviesStream ?? MovieService().watchMovies();
+  List<Movie> _movies = <Movie>[];
   MovieSort _sort = MovieSort.popular;
 
   final List<_HotDebate> _hotDebates = <_HotDebate>[
@@ -92,6 +100,7 @@ class _HomeScreenState extends State<HomeScreen> {
         builder: (_) => SearchResultsScreen(
           initialQuery: query,
           initialSort: sort,
+          movies: _movies,
         ),
       ),
     );
@@ -146,92 +155,125 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final List<Movie> trending = trendingMovies(_movies);
-    final List<Movie> allMovies = sortMovies(_movies, _sort);
-
     return Scaffold(
       appBar: AppBar(
         automaticallyImplyLeading: false,
         title: const BrandBadge(),
       ),
-      body: ListView(
-        padding: const EdgeInsets.only(top: AppSpacing.s, bottom: AppSpacing.m),
-        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-        children: <Widget>[
-          Padding(
-            padding: AppSpacing.screen,
-            child: _buildGreeting(),
-          ),
-          const SizedBox(height: AppSpacing.m),
-          Padding(
-            padding: AppSpacing.screen,
-            child: _buildSearchBar(),
-          ),
-          const SizedBox(height: AppSpacing.m),
-          Padding(
-            padding: AppSpacing.screen,
-            child: _buildQuickAccess(),
-          ),
-          const SizedBox(height: AppSpacing.l),
+      body: StreamBuilder<List<Movie>>(
+        stream: _moviesStream,
+        builder: (BuildContext context, AsyncSnapshot<List<Movie>> snapshot) {
+          _movies = snapshot.data ?? <Movie>[];
+          final Widget? moviesStatus = _moviesStatus(snapshot);
+          final List<Movie> trending = trendingMovies(_movies);
+          final List<Movie> allMovies = sortMovies(_movies, _sort);
 
-          // Trending Now
-          Padding(
-            padding: AppSpacing.screen,
-            child: SectionHeader(
-              title: 'Trending Now',
-              action: SeeAllButton(
-                onPressed: () => _openSearch(sort: MovieSort.popular),
+          return ListView(
+            padding: const EdgeInsets.only(top: AppSpacing.s, bottom: AppSpacing.m),
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            children: <Widget>[
+              Padding(
+                padding: AppSpacing.screen,
+                child: _buildGreeting(),
               ),
-            ),
-          ),
-          const SizedBox(height: AppSpacing.s),
-          _buildTrendingRow(trending),
-          const SizedBox(height: AppSpacing.l),
+              const SizedBox(height: AppSpacing.m),
+              Padding(
+                padding: AppSpacing.screen,
+                child: _buildSearchBar(),
+              ),
+              const SizedBox(height: AppSpacing.m),
+              Padding(
+                padding: AppSpacing.screen,
+                child: _buildQuickAccess(),
+              ),
+              const SizedBox(height: AppSpacing.l),
 
-          // Hot Debates
-          const Padding(
-            padding: AppSpacing.screen,
-            child: SectionHeader(title: 'Hot Debates'),
-          ),
-          const SizedBox(height: AppSpacing.s),
-          for (final _HotDebate debate in _hotDebates)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.m, 0, AppSpacing.m, AppSpacing.m),
-              child: _HotDebateCard(
-                debate: debate,
-                onOpen: () => _openReviews(debate),
-                onCounterReviews: () => _openCounterReviews(debate.review),
-                onChallenge: () => _openCounterReviews(debate.review),
+              // Trending Now
+              Padding(
+                padding: AppSpacing.screen,
+                child: SectionHeader(
+                  title: 'Trending Now',
+                  action: SeeAllButton(
+                    onPressed: () => _openSearch(sort: MovieSort.popular),
+                  ),
+                ),
               ),
-            ),
-          const SizedBox(height: AppSpacing.s),
+              const SizedBox(height: AppSpacing.s),
+              moviesStatus ?? _buildTrendingRow(trending),
+              const SizedBox(height: AppSpacing.l),
 
-          // All Movies
-          Padding(
-            padding: AppSpacing.screen,
-            child: SectionHeader(
-              title: 'All Movies',
-              action: TextButton.icon(
-                onPressed: _openSortSheet,
-                icon: const Icon(Icons.sort, size: 18),
-                label: Text('Sort: ${_sort.label}'),
+              // Hot Debates
+              const Padding(
+                padding: AppSpacing.screen,
+                child: SectionHeader(title: 'Hot Debates'),
               ),
-            ),
-          ),
-          const SizedBox(height: AppSpacing.s),
-          for (final Movie movie in allMovies)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.m, 0, AppSpacing.m, AppSpacing.m),
-              child: MovieListCard(
-                movie: movie,
-                onTap: () => _openMovie(movie),
+              const SizedBox(height: AppSpacing.s),
+              for (final _HotDebate debate in _hotDebates)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.m, 0, AppSpacing.m, AppSpacing.m),
+                  child: _HotDebateCard(
+                    debate: debate,
+                    onOpen: () => _openReviews(debate),
+                    onCounterReviews: () => _openCounterReviews(debate.review),
+                    onChallenge: () => _openCounterReviews(debate.review),
+                  ),
+                ),
+              const SizedBox(height: AppSpacing.s),
+
+              // All Movies
+              Padding(
+                padding: AppSpacing.screen,
+                child: SectionHeader(
+                  title: 'All Movies',
+                  action: TextButton.icon(
+                    onPressed: _openSortSheet,
+                    icon: const Icon(Icons.sort, size: 18),
+                    label: Text('Sort: ${_sort.label}'),
+                  ),
+                ),
               ),
-            ),
-        ],
+              const SizedBox(height: AppSpacing.s),
+              for (final Movie movie in allMovies)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.m, 0, AppSpacing.m, AppSpacing.m),
+                  child: MovieListCard(
+                    movie: movie,
+                    onTap: () => _openMovie(movie),
+                  ),
+                ),
+            ],
+          );
+        },
       ),
       bottomNavigationBar: const AppBottomNav(),
+    );
+  }
+
+  Widget? _moviesStatus(AsyncSnapshot<List<Movie>> snapshot) {
+    if (snapshot.hasError) {
+      return _statusText('Could not load movies. Please try again later.');
+    }
+    if (!snapshot.hasData) {
+      return const Padding(
+        padding: EdgeInsets.all(AppSpacing.l),
+        child: Center(child: CircularProgressIndicator()),
+      );
+    }
+    if (_movies.isEmpty) {
+      return _statusText('No movies yet.');
+    }
+    return null;
+  }
+
+  Widget _statusText(String text) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.m,
+        vertical: AppSpacing.l,
+      ),
+      child: Text(text, style: AppText.bodySecondary),
     );
   }
 
