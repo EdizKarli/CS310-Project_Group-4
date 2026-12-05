@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "683717291447",
+    "project_id": "cs310-project-group4",
+    "storage_bucket": "cs310-project-group4.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:683717291447:android:a1f6ee8262d34c2695cc32",
+        "android_client_info": {
+          "package_name": "com.example.cinedeb"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCkDMPCgdPB9dW65stPAdgMsm9k_FdzIIU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
