@@ -1,3 +1,4 @@
+import 'package:cinedeb/models/movie.dart';
 import 'package:cinedeb/screens/home_screen.dart';
 import 'package:cinedeb/screens/profile_screen.dart';
 import 'package:cinedeb/utils/app_theme.dart';
@@ -7,7 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   Widget buildTestApp() {
-    return MaterialApp(theme: AppTheme.dark, home: const HomeScreen());
+    return MaterialApp(theme: AppTheme.dark, home: HomeScreen(moviesStream: Stream<List<Movie>>.value(sampleMovies)));
   }
 
   void setScreenSize(WidgetTester tester, Size size) {

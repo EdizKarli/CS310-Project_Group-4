@@ -167,7 +167,7 @@ void main() {
       WidgetTester tester,
     ) async {
       setScreenSize(tester, const Size(412, 915));
-      await tester.pumpWidget(buildTestApp(const HomeScreen()));
+      await tester.pumpWidget(buildTestApp(HomeScreen(moviesStream: Stream<List<Movie>>.value(sampleMovies))));
 
       await tester.tap(find.text('Top rated'));
       await tester.pumpAndSettle();
@@ -184,7 +184,7 @@ void main() {
       WidgetTester tester,
     ) async {
       setScreenSize(tester, const Size(412, 915));
-      await tester.pumpWidget(buildTestApp(const HomeScreen()));
+      await tester.pumpWidget(buildTestApp(HomeScreen(moviesStream: Stream<List<Movie>>.value(sampleMovies))));
 
       await tester.enterText(find.byType(TextField), 'inception');
       await tester.tap(find.text('GO'));

@@ -382,7 +382,7 @@ class _TopReviewCard extends StatelessWidget {
 List<Review> _sampleReviews(Movie movie) {
   return <Review>[
     Review(
-      id: movie.id * 100 + 1,
+      id: 1,
       username: 'username01',
       date: DateTime(2026, 11, 12),
       rating: 8,
@@ -394,7 +394,7 @@ List<Review> _sampleReviews(Movie movie) {
       counterReviews: sampleCounterReviews(5),
     ),
     Review(
-      id: movie.id * 100 + 2,
+      id: 2,
       username: 'username02',
       date: DateTime(2026, 11, 10),
       rating: 4,
@@ -404,7 +404,7 @@ List<Review> _sampleReviews(Movie movie) {
       counterReviews: sampleCounterReviews(2),
     ),
     Review(
-      id: movie.id * 100 + 3,
+      id: 3,
       username: 'username03',
       date: DateTime(2026, 11, 13),
       rating: 7,
