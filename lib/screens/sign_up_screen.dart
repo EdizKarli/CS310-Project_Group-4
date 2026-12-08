@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
+import '../providers/auth_provider.dart';
+import '../utils/app_colors.dart';
 import '../utils/app_styles.dart';
 import '../widgets/auth_components.dart';
 import 'home_screen.dart';
@@ -29,6 +32,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
 
   // Password stays hidden until the eye icon is tapped.
   bool _obscurePassword = true;
+  String? _errorMessage;
 
   @override
   // Clean up the text controllers when the screen closes.
@@ -45,7 +49,12 @@ class _SignUpScreenState extends State<SignUpScreen> {
       widget.onLoginTap!();
       return;
     }
-    Navigator.of(context).pushReplacement(authFadeRoute(const LoginScreen()));
+    final NavigatorState navigator = Navigator.of(context);
+    if (navigator.canPop()) {
+      navigator.pop();
+    } else {
+      navigator.pushReplacement(authFadeRoute(const LoginScreen()));
+    }
   }
 
   void _openHome() {
@@ -56,9 +65,11 @@ class _SignUpScreenState extends State<SignUpScreen> {
     );
   }
 
-  // Checks the form first, then opens Home if everything looks fine.
-  void _submitSignUp() {
+  // Checks the form first, then creates the Firebase account and opens Home.
+  Future<void> _submitSignUp() async {
     FocusScope.of(context).unfocus();
+    setState(() => _errorMessage = null);
+
     if (!(_formKey.currentState?.validate() ?? false)) {
       return;
     }
@@ -67,11 +78,40 @@ class _SignUpScreenState extends State<SignUpScreen> {
       widget.onSignUpSuccess!();
       return;
     }
-    _openHome();
+
+    final AuthProvider? auth = context.read<AuthProvider?>();
+    if (auth == null) {
+      _openHome();
+      return;
+    }
+
+    final bool ok = await auth.signUp(
+      handle: _handleController.text.trim(),
+      email: _emailController.text.trim(),
+      password: _passwordController.text,
+    );
+
+    if (!mounted) return;
+
+    if (ok) {
+      if (Navigator.of(context).canPop()) {
+        Navigator.of(context).popUntil((Route<dynamic> route) => route.isFirst);
+      }
+      return;
+    }
+
+    setState(() {
+      _errorMessage = auth.errorMessage ??
+          'Could not create your account. Please try again.';
+    });
   }
 
   @override
   Widget build(BuildContext context) {
+    final bool isBusy = context.select<AuthProvider?, bool>(
+      (AuthProvider? auth) => auth?.isBusy ?? false,
+    );
+
     return AuthScreenShell(
       formKey: _formKey,
       title: 'Create a CineDeb Account',
@@ -81,7 +121,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
         AuthModeSwitch(
           selectedMode: AuthMode.signUp,
           onModeSelected: (AuthMode mode) {
-            if (mode == AuthMode.login) {
+            if (!isBusy && mode == AuthMode.login) {
               _handleLoginTap();
             }
           },
@@ -95,6 +135,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
           controller: _handleController,
           textInputAction: TextInputAction.next,
           autocorrect: false,
+          enabled: !isBusy,
           style: AppText.body,
           decoration: const InputDecoration(
             prefixIcon: Icon(Icons.alternate_email),
@@ -117,6 +158,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
           keyboardType: TextInputType.emailAddress,
           textInputAction: TextInputAction.next,
           autocorrect: false,
+          enabled: !isBusy,
           style: AppText.body,
           decoration: const InputDecoration(
             prefixIcon: Icon(Icons.email_outlined),
@@ -143,7 +185,10 @@ class _SignUpScreenState extends State<SignUpScreen> {
           controller: _passwordController,
           obscureText: _obscurePassword,
           textInputAction: TextInputAction.done,
-          onFieldSubmitted: (_) => _submitSignUp(),
+          enabled: !isBusy,
+          onFieldSubmitted: (_) {
+            if (!isBusy) _submitSignUp();
+          },
           style: AppText.body,
           decoration: InputDecoration(
             prefixIcon: const Icon(Icons.lock_outline),
@@ -170,19 +215,32 @@ class _SignUpScreenState extends State<SignUpScreen> {
             return null;
           },
         ),
+        if (_errorMessage != null) ...<Widget>[
+          const SizedBox(height: AppSpacing.m),
+          AuthErrorBanner(message: _errorMessage!),
+        ],
         const SizedBox(height: AppSpacing.l),
 
         // Primary Sign Up CTA
         ElevatedButton(
-          onPressed: _submitSignUp,
-          child: const Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: <Widget>[
-              Text('Create Account'),
-              SizedBox(width: AppSpacing.s),
-              Icon(Icons.arrow_forward_rounded, size: 18),
-            ],
-          ),
+          onPressed: isBusy ? null : _submitSignUp,
+          child: isBusy
+              ? const SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: AppColors.white,
+                  ),
+                )
+              : const Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: <Widget>[
+                    Text('Create Account'),
+                    SizedBox(width: AppSpacing.s),
+                    Icon(Icons.arrow_forward_rounded, size: 18),
+                  ],
+                ),
         ),
         const SizedBox(height: AppSpacing.l),
 
@@ -197,7 +255,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
               style: AppText.bodySecondary,
             ),
             TextButton(
-              onPressed: _handleLoginTap,
+              onPressed: isBusy ? null : _handleLoginTap,
               style: TextButton.styleFrom(
                 padding: const EdgeInsets.symmetric(
                   horizontal: AppSpacing.xs,

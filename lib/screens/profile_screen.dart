@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
+import '../models/app_user.dart';
 import '../models/counter_review.dart';
 import '../models/review.dart';
+import '../providers/auth_provider.dart';
 import '../utils/app_colors.dart';
 import '../utils/app_styles.dart';
 import '../widgets/review_widgets.dart';
@@ -40,10 +43,6 @@ class _MyCounter {
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
-  // Sample user info until we connect real accounts.
-  final String _username = 'cinedeb_user';
-  final DateTime _joinDate = DateTime(2026, 9, 1);
-
   late int _tab = widget.initialTab;
 
   // Example data so the screen isn't empty.
@@ -144,22 +143,48 @@ class _ProfileScreenState extends State<ProfileScreen> {
     // Stop here if the user tapped Cancel.
     if (confirmed != true || !mounted) return;
 
-    Navigator.pushAndRemoveUntil(
-      context,
-      MaterialPageRoute<void>(builder: (_) => const LoginScreen()),
-      (Route<dynamic> route) => false,
-    );
+    final AuthProvider? auth = context.read<AuthProvider?>();
+    if (auth == null) {
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute<void>(builder: (_) => const LoginScreen()),
+        (Route<dynamic> route) => false,
+      );
+      return;
+    }
+
+    final bool ok = await auth.signOut();
+    if (!mounted) return;
+
+    if (!ok) {
+      _showMessage(auth.errorMessage ?? 'Could not log out. Please try again.');
+      return;
+    }
+
+    // Return to the root AuthGate (now showing LoginScreen) so Back cannot
+    // return to any protected screen.
+    Navigator.popUntil(context, (Route<dynamic> route) => route.isFirst);
   }
 
   @override
   Widget build(BuildContext context) {
+    final AppUser? currentUser = context.select<AuthProvider?, AppUser?>(
+      (AuthProvider? auth) => auth?.user,
+    );
+    final bool isBusy = context.select<AuthProvider?, bool>(
+      (AuthProvider? auth) => auth?.isBusy ?? false,
+    );
+
+    final String username = currentUser?.handle ?? 'cinedeb_user';
+    final DateTime joinDate = currentUser?.createdAt ?? DateTime(2026, 9, 1);
+
     return Scaffold(
       appBar: AppBar(
         automaticallyImplyLeading: false, // no back arrow, this is a main tab
         title: const Text('Profile'),
         actions: <Widget>[
           TextButton.icon(
-            onPressed: _confirmLogOut,
+            onPressed: isBusy ? null : _confirmLogOut,
             icon: const Icon(Icons.logout),
             label: const Text('Log Out'),
           ),
@@ -168,7 +193,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       body: ListView(
         padding: const EdgeInsets.all(AppSpacing.m),
         children: <Widget>[
-          _ProfileHeader(username: _username, joinDate: _joinDate),
+          _ProfileHeader(username: username, joinDate: joinDate),
           const SizedBox(height: AppSpacing.m),
           Row(
             children: <Widget>[
