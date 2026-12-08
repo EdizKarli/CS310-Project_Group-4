@@ -44,14 +44,19 @@ class AuthService {
   }
 
   /// Creates a new account with email/password and stores its [AppUser] profile
-  /// in Firestore (`users/{uid}`).
+  /// in Firestore (`users/{uid}`), enforcing unique user handles.
   Future<AppUser> signUp({
     required String handle,
     required String email,
     required String password,
   }) async {
+    if (handle.replaceAll('@', '').trim().isEmpty) {
+      throw const AuthServiceException('Please enter a valid user handle.');
+    }
+
     final String cleanHandle = AppUser.normalizeHandle(handle);
     final String trimmedEmail = email.trim();
+    User? createdUser;
 
     try {
       final UserCredential credential =
@@ -60,27 +65,42 @@ class AuthService {
         password: password,
       );
 
-      final User? user = credential.user;
-      if (user == null) {
+      createdUser = credential.user;
+      if (createdUser == null) {
         throw const AuthServiceException(
           'Could not create your account. Please try again.',
         );
       }
 
-      await user.updateDisplayName(cleanHandle);
+      final QuerySnapshot<Map<String, dynamic>> existingHandle = await _users
+          .where('handleLower', isEqualTo: cleanHandle.toLowerCase())
+          .limit(1)
+          .get();
+
+      if (existingHandle.docs.isNotEmpty) {
+        await _rollbackCreatedUser(createdUser);
+        createdUser = null;
+        throw const AuthServiceException(
+          'That user handle is already taken. Please choose another.',
+        );
+      }
+
+      await createdUser.updateDisplayName(cleanHandle);
 
       final AppUser appUser = AppUser(
-        uid: user.uid,
+        uid: createdUser.uid,
         handle: cleanHandle,
-        email: user.email ?? trimmedEmail,
+        email: createdUser.email ?? trimmedEmail,
         createdAt: DateTime.now(),
       );
 
-      await _users.doc(user.uid).set(appUser.toMap());
+      await _users.doc(createdUser.uid).set(appUser.toMap());
       return appUser;
     } on FirebaseAuthException catch (e) {
+      if (createdUser != null) await _rollbackCreatedUser(createdUser);
       throw AuthServiceException(_mapAuthError(e));
     } on FirebaseException catch (e) {
+      if (createdUser != null) await _rollbackCreatedUser(createdUser);
       throw AuthServiceException(
         e.message?.trim().isNotEmpty == true
             ? e.message!.trim()
@@ -89,9 +109,20 @@ class AuthService {
     } on AuthServiceException {
       rethrow;
     } catch (_) {
+      if (createdUser != null) await _rollbackCreatedUser(createdUser);
       throw const AuthServiceException(
         'Unexpected error during sign up. Please try again.',
       );
+    }
+  }
+
+  Future<void> _rollbackCreatedUser(User user) async {
+    try {
+      await user.delete();
+    } catch (_) {
+      try {
+        await _auth.signOut();
+      } catch (_) {}
     }
   }
 
