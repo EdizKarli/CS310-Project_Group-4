@@ -45,7 +45,12 @@ class _SignUpScreenState extends State<SignUpScreen> {
       widget.onLoginTap!();
       return;
     }
-    Navigator.of(context).pushReplacement(authFadeRoute(const LoginScreen()));
+    final NavigatorState navigator = Navigator.of(context);
+    if (navigator.canPop()) {
+      navigator.pop();
+    } else {
+      navigator.pushReplacement(authFadeRoute(const LoginScreen()));
+    }
   }
 
   void _openHome() {

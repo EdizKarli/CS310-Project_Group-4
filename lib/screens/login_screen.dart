@@ -42,7 +42,7 @@ class _LoginScreenState extends State<LoginScreen> {
       widget.onSignUpTap!();
       return;
     }
-    Navigator.of(context).pushReplacement(authFadeRoute(const SignUpScreen()));
+    Navigator.of(context).push(authFadeRoute(const SignUpScreen()));
   }
 
   void _handleForgotPasswordTap() {
