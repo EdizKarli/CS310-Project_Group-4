@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models/counter_review.dart';
 import '../models/review.dart';
+import '../services/settings_service.dart';
 import '../utils/app_colors.dart';
 import '../utils/app_styles.dart';
 import '../widgets/review_widgets.dart';
@@ -56,6 +57,24 @@ class _ReviewsScreenState extends State<ReviewsScreen> {
   ];
 
   ReviewSort _sort = ReviewSort.newest;
+  final SettingsService _settings = SettingsService();
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSavedSort();
+  }
+
+  Future<void> _loadSavedSort() async {
+    final String? saved = await _settings.loadReviewSort();
+    if (!mounted || saved == null) return;
+    for (final ReviewSort sort in ReviewSort.values) {
+      if (sort.name == saved) {
+        setState(() => _sort = sort);
+        return;
+      }
+    }
+  }
 
   List<Review> get _sortedReviews {
     final List<Review> list = List<Review>.of(_reviews);
@@ -146,6 +165,7 @@ class _ReviewsScreenState extends State<ReviewsScreen> {
                       : null,
                   onTap: () {
                     setState(() => _sort = option);
+                    _settings.saveReviewSort(option.name);
                     Navigator.pop(sheetContext);
                   },
                 ),
