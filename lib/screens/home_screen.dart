@@ -4,6 +4,7 @@ import '../models/counter_review.dart';
 import '../models/movie.dart';
 import '../models/review.dart';
 import '../services/movie_service.dart';
+import '../services/settings_service.dart';
 import '../utils/app_colors.dart';
 import '../utils/app_styles.dart';
 import '../widgets/app_bottom_nav.dart';
@@ -46,6 +47,7 @@ class _HomeScreenState extends State<HomeScreen> {
       widget.moviesStream ?? MovieService().watchMovies();
   List<Movie> _movies = <Movie>[];
   MovieSort _sort = MovieSort.popular;
+  final SettingsService _settings = SettingsService();
 
   final List<_HotDebate> _hotDebates = <_HotDebate>[
     _HotDebate(
@@ -79,6 +81,23 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     ),
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSavedSort();
+  }
+
+  Future<void> _loadSavedSort() async {
+    final String? saved = await _settings.loadHomeSort();
+    if (!mounted || saved == null) return;
+    for (final MovieSort sort in MovieSort.values) {
+      if (sort.name == saved) {
+        setState(() => _sort = sort);
+        return;
+      }
+    }
+  }
 
   @override
   void dispose() {
@@ -151,6 +170,7 @@ class _HomeScreenState extends State<HomeScreen> {
     );
     if (picked == null || !mounted) return;
     setState(() => _sort = picked);
+    _settings.saveHomeSort(picked.name);
   }
 
   @override
