@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
+import '../providers/auth_provider.dart';
+import '../utils/app_colors.dart';
 import '../utils/app_styles.dart';
 import '../widgets/auth_components.dart';
 import 'login_screen.dart';
@@ -22,6 +25,8 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   final TextEditingController _emailController = TextEditingController();
 
+  String? _errorMessage;
+
   @override
   void dispose() {
     _emailController.dispose();
@@ -41,8 +46,10 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     }
   }
 
-  void _submitReset() {
+  Future<void> _submitReset() async {
     FocusScope.of(context).unfocus();
+    setState(() => _errorMessage = null);
+
     if (!(_formKey.currentState?.validate() ?? false)) {
       return;
     }
@@ -53,6 +60,19 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     }
 
     final String email = _emailController.text.trim();
+    final AuthProvider? auth = context.read<AuthProvider?>();
+    if (auth != null) {
+      final bool ok = await auth.sendPasswordResetEmail(email: email);
+      if (!mounted) return;
+      if (!ok) {
+        setState(() {
+          _errorMessage = auth.errorMessage ??
+              'Could not send reset email. Please try again.';
+        });
+        return;
+      }
+    }
+
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
@@ -66,6 +86,10 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final bool isBusy = context.select<AuthProvider?, bool>(
+      (AuthProvider? auth) => auth?.isBusy ?? false,
+    );
+
     return AuthScreenShell(
       formKey: _formKey,
       title: 'Reset Your Password',
@@ -79,7 +103,10 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
           keyboardType: TextInputType.emailAddress,
           textInputAction: TextInputAction.done,
           autocorrect: false,
-          onFieldSubmitted: (_) => _submitReset(),
+          enabled: !isBusy,
+          onFieldSubmitted: (_) {
+            if (!isBusy) _submitReset();
+          },
           style: AppText.body,
           decoration: const InputDecoration(
             prefixIcon: Icon(Icons.email_outlined),
@@ -101,19 +128,32 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
           "We'll send a link if the email is registered.",
           style: AppText.caption,
         ),
+        if (_errorMessage != null) ...<Widget>[
+          const SizedBox(height: AppSpacing.m),
+          AuthErrorBanner(message: _errorMessage!),
+        ],
         const SizedBox(height: AppSpacing.l),
 
         // Primary Send Reset Link CTA
         ElevatedButton(
-          onPressed: _submitReset,
-          child: const Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: <Widget>[
-              Text('Send Reset Link'),
-              SizedBox(width: AppSpacing.s),
-              Icon(Icons.arrow_forward_rounded, size: 18),
-            ],
-          ),
+          onPressed: isBusy ? null : _submitReset,
+          child: isBusy
+              ? const SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: AppColors.white,
+                  ),
+                )
+              : const Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: <Widget>[
+                    Text('Send Reset Link'),
+                    SizedBox(width: AppSpacing.s),
+                    Icon(Icons.arrow_forward_rounded, size: 18),
+                  ],
+                ),
         ),
         const SizedBox(height: AppSpacing.l),
 
@@ -128,7 +168,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
               style: AppText.bodySecondary,
             ),
             TextButton(
-              onPressed: _handleBackToLogin,
+              onPressed: isBusy ? null : _handleBackToLogin,
               style: TextButton.styleFrom(
                 padding: const EdgeInsets.symmetric(
                   horizontal: AppSpacing.xs,
