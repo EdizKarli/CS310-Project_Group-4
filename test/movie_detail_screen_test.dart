@@ -1,4 +1,5 @@
 import 'package:cinedeb/models/movie.dart';
+import 'package:cinedeb/models/review.dart';
 import 'package:cinedeb/screens/movie_detail_screen.dart';
 import 'package:cinedeb/screens/reviews_screen.dart';
 import 'package:cinedeb/screens/write_review_screen.dart';
@@ -6,17 +7,29 @@ import 'package:cinedeb/utils/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'test_data.dart';
+
 void main() {
-  // Inception: 2010, Sci-Fi · Action, 124 reviews.
-  final Movie movie = sampleMovies.first;
+  // Inception: 2010, Sci-Fi · Action. Its three test reviews have ratings
+  // 8, 4 and 7 and 5 + 2 + 0 counter-reviews.
+  final Movie movie = testMovies.first;
 
-  const String newReview = 'A clever movie with great music and visuals.';
-
-  Widget buildTestApp() {
-    return MaterialApp(
-      theme: AppTheme.dark,
-      home: MovieDetailScreen(movie: movie),
+  // Signed in as username02 (u2), who wrote one of the three reviews.
+  Future<void> pumpDetail(
+    WidgetTester tester, {
+    FakeReviewService? service,
+  }) async {
+    await tester.pumpWidget(
+      withProviders(
+        MaterialApp(
+          theme: AppTheme.dark,
+          home: MovieDetailScreen(movie: movie),
+        ),
+        reviewService: service,
+        signedInAs: testUser,
+      ),
     );
+    await tester.pump(); // let the reviews stream deliver its data
   }
 
   void setScreenSize(WidgetTester tester, Size size) {
@@ -34,108 +47,104 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  // Opens Write Review, fills in a valid review and confirms the dialog.
-  Future<void> postReview(WidgetTester tester) async {
-    await tester.tap(find.text('Write a Review'));
-    await tester.pumpAndSettle();
-    expect(find.byType(WriteReviewScreen), findsOneWidget);
-
-    await tester.tap(find.text('9'));
-    await tester.enterText(find.byType(TextFormField), newReview);
-    await tester.ensureVisible(find.text('Post Review'));
-    await tester.tap(find.text('Post Review'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Review Posted!'), findsOneWidget);
-    await tester.tap(find.text('OK'));
-    await tester.pumpAndSettle();
-  }
-
   testWidgets('MovieDetailScreen shows the movie info and summary', (
     WidgetTester tester,
   ) async {
     setScreenSize(tester, const Size(412, 915));
-    await tester.pumpWidget(buildTestApp());
+    await pumpDetail(tester);
 
     expect(find.text('Movie Details'), findsOneWidget);
     expect(find.text('Inception'), findsWidgets); // app bar and header
     expect(find.text('RELEASED 2010'), findsOneWidget);
     expect(find.text('Sci-Fi'), findsOneWidget);
     expect(find.text('Action'), findsOneWidget);
-    expect(find.text('124 REVIEWS · 38 DEBATES'), findsOneWidget);
     expect(find.text('SUMMARY'), findsOneWidget);
     expect(find.textContaining('plant one'), findsOneWidget);
     expect(find.text('Write a Review'), findsOneWidget);
   });
 
-  testWidgets('Top reviews are shown, most liked first', (
+  testWidgets('Header counts come from the loaded reviews', (
     WidgetTester tester,
   ) async {
     setScreenSize(tester, const Size(412, 915));
-    await tester.pumpWidget(buildTestApp());
+    await pumpDetail(tester);
+
+    expect(find.text('3 REVIEWS · 7 DEBATES'), findsOneWidget);
+    await scrollTo(tester, find.text('See all (3)'));
+    expect(find.text('See all (3)'), findsOneWidget);
+  });
+
+  testWidgets('Own review comes first, then the most liked ones', (
+    WidgetTester tester,
+  ) async {
+    setScreenSize(tester, const Size(412, 915));
+    await pumpDetail(tester);
 
     await scrollTo(tester, find.text('TOP REVIEWS'));
-    expect(find.text('See all (124)'), findsOneWidget);
+    final List<String> authors = tester
+        .widgetList<Text>(find.textContaining(RegExp(r'^username0\d$')))
+        .map((Text t) => t.data!)
+        .toList();
+    expect(authors, <String>['username02', 'username01', 'username03']);
 
-    await scrollTo(tester, find.text('username01'));
-    expect(find.text('Like 12'), findsOneWidget);
+    await scrollTo(tester, find.text('Like 12'));
     expect(find.text('5 Counter Reviews'), findsOneWidget);
 
-    // Nobody else's review can be deleted.
-    expect(find.text('Delete'), findsNothing);
+    // Only the signed-in user's own review has a Delete button.
+    expect(find.text('Delete'), findsOneWidget);
   });
 
-  testWidgets('Like button adds a like and can be undone', (
+  testWidgets('Shows a message when the movie has no reviews', (
     WidgetTester tester,
   ) async {
     setScreenSize(tester, const Size(412, 915));
-    await tester.pumpWidget(buildTestApp());
+    await pumpDetail(tester, service: FakeReviewService(reviews: <Review>[]));
 
-    await scrollTo(tester, find.text('Like 12'));
-    await tester.tap(find.text('Like 12'));
-    await tester.pump();
-    expect(find.text('Like 13'), findsOneWidget);
-
-    await tester.tap(find.text('Like 13'));
-    await tester.pump();
-    expect(find.text('Like 12'), findsOneWidget);
+    await scrollTo(
+      tester,
+      find.text('No reviews yet. Be the first to write one!'),
+    );
+    expect(
+      find.text('No reviews yet. Be the first to write one!'),
+      findsOneWidget,
+    );
+    expect(find.text('0 REVIEWS · 0 DEBATES'), findsOneWidget);
   });
 
-  testWidgets('See all opens the Reviews screen', (WidgetTester tester) async {
+  testWidgets('Shows an error message when reviews cannot be loaded', (
+    WidgetTester tester,
+  ) async {
     setScreenSize(tester, const Size(412, 915));
-    await tester.pumpWidget(buildTestApp());
+    await pumpDetail(tester, service: FakeReviewService(fail: true));
 
-    await scrollTo(tester, find.text('See all (124)'));
-    await tester.tap(find.text('See all (124)'));
+    await scrollTo(tester, find.text('Could not load reviews.'));
+    expect(find.text('Could not load reviews.'), findsOneWidget);
+    // The header falls back to the counts stored on the movie.
+    expect(find.text('124 REVIEWS · 38 DEBATES'), findsOneWidget);
+  });
+
+  testWidgets('See all opens the Reviews screen with every review', (
+    WidgetTester tester,
+  ) async {
+    setScreenSize(tester, const Size(412, 915));
+    await pumpDetail(tester);
+
+    await scrollTo(tester, find.text('See all (3)'));
+    await tester.tap(find.text('See all (3)'));
     await tester.pumpAndSettle();
 
     expect(find.byType(ReviewsScreen), findsOneWidget);
     expect(find.text('Reviews'), findsOneWidget);
+    expect(find.text('username03'), findsOneWidget);
   });
 
-  testWidgets('A posted review appears on top and can be deleted', (
-    WidgetTester tester,
-  ) async {
+  testWidgets('Write a Review opens the form', (WidgetTester tester) async {
     setScreenSize(tester, const Size(412, 915));
-    await tester.pumpWidget(buildTestApp());
+    await pumpDetail(tester);
 
-    await postReview(tester);
-    expect(find.byType(WriteReviewScreen), findsNothing);
-
-    await scrollTo(tester, find.text(newReview));
-    expect(find.text(newReview), findsOneWidget);
-    expect(find.text('See all (125)'), findsOneWidget);
-
-    await tester.ensureVisible(find.text('Delete'));
-    await tester.tap(find.text('Delete'));
+    await tester.tap(find.text('Write a Review'));
     await tester.pumpAndSettle();
-    expect(find.text(newReview), findsNothing);
-    expect(find.text('Review deleted'), findsOneWidget);
-
-    // Undo puts it back.
-    await tester.tap(find.text('Undo'));
-    await tester.pumpAndSettle();
-    expect(find.text(newReview), findsOneWidget);
+    expect(find.byType(WriteReviewScreen), findsOneWidget);
   });
 
   // Small, medium and large phones in portrait mode.
@@ -146,17 +155,14 @@ void main() {
   ];
 
   for (final Size size in phoneSizes) {
-    testWidgets(
-      'MovieDetailScreen has no overflow on a ${size.width.toInt()}x'
-      '${size.height.toInt()} screen',
-      (WidgetTester tester) async {
-        setScreenSize(tester, size);
-        await tester.pumpWidget(buildTestApp());
+    testWidgets('MovieDetailScreen has no overflow on a ${size.width.toInt()}x'
+        '${size.height.toInt()} screen', (WidgetTester tester) async {
+      setScreenSize(tester, size);
+      await pumpDetail(tester);
 
-        await scrollTo(tester, find.text('username03'));
-        expect(find.text('username03'), findsOneWidget);
-        expect(tester.takeException(), isNull);
-      },
-    );
+      await scrollTo(tester, find.text('username03'));
+      expect(find.text('username03'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
   }
 }

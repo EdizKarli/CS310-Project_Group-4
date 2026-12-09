@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 
-import '../models/counter_review.dart';
 import '../models/movie.dart';
 import '../models/review.dart';
 import '../services/movie_service.dart';
+import '../services/review_service.dart';
 import '../services/settings_service.dart';
 import '../utils/app_colors.dart';
 import '../utils/app_styles.dart';
@@ -32,14 +32,6 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-/// A popular review shown in the "Hot Debates" section.
-class _HotDebate {
-  _HotDebate({required this.movieTitle, required this.review});
-
-  final String movieTitle;
-  final Review review;
-}
-
 class _HomeScreenState extends State<HomeScreen> {
   final TextEditingController _searchController = TextEditingController();
 
@@ -49,42 +41,14 @@ class _HomeScreenState extends State<HomeScreen> {
   MovieSort _sort = MovieSort.popular;
   final SettingsService _settings = SettingsService();
 
-  final List<_HotDebate> _hotDebates = <_HotDebate>[
-    _HotDebate(
-      movieTitle: 'Inception',
-      review: Review(
-        id: 1,
-        username: 'username01',
-        date: DateTime(2026, 11, 12),
-        rating: 8,
-        text: 'The story is strong and the ending stays with you for days '
-            'after watching it. The dream levels are easy to follow once '
-            'you notice the small details in the first half.',
-        likes: 12,
-        dislikes: 3,
-        counterReviews: sampleCounterReviews(5),
-      ),
-    ),
-    _HotDebate(
-      movieTitle: 'Parasite',
-      review: Review(
-        id: 2,
-        username: 'filmbuff',
-        date: DateTime(2026, 11, 16),
-        rating: 6,
-        text: 'The first half is brilliant and funny, but the ending turns '
-            'violent too suddenly. It felt like a different movie and I did '
-            'not enjoy the last twenty minutes as much.',
-        likes: 18,
-        dislikes: 9,
-        counterReviews: sampleCounterReviews(3),
-      ),
-    ),
-  ];
+  /// The most debated reviews, loaded from Firestore. Created once here (not
+  /// in build) so the screen keeps a single listener.
+  late final Stream<List<Review>> _hotDebatesStream;
 
   @override
   void initState() {
     super.initState();
+    _hotDebatesStream = ReviewService.of(context).watchHotDebates();
     _loadSavedSort();
   }
 
@@ -137,27 +101,25 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Future<void> _openReviews(_HotDebate debate) async {
-    await Navigator.push(
+  void _openReviews(Review review) {
+    Navigator.push(
       context,
       MaterialPageRoute<void>(
-        builder: (_) => ReviewsScreen(movieTitle: debate.movieTitle),
+        builder: (_) => ReviewsScreen(
+          movieId: review.movieId,
+          movieTitle: review.movieTitle,
+        ),
       ),
     );
-    if (!mounted) return;
-    setState(() {});
   }
 
-  Future<void> _openCounterReviews(Review review) async {
-    await Navigator.push(
+  void _openCounterReviews(Review review) {
+    Navigator.push(
       context,
       MaterialPageRoute<void>(
         builder: (_) => CounterReviewsScreen(review: review),
       ),
     );
-    // Counter reviews may have been added, so refresh the counts.
-    if (!mounted) return;
-    setState(() {});
   }
 
   Future<void> _openSortSheet() async {
@@ -180,94 +142,93 @@ class _HomeScreenState extends State<HomeScreen> {
         automaticallyImplyLeading: false,
         title: const BrandBadge(),
       ),
-      body: StreamBuilder<List<Movie>>(
-        stream: _moviesStream,
-        builder: (BuildContext context, AsyncSnapshot<List<Movie>> snapshot) {
-          _movies = snapshot.data ?? <Movie>[];
-          final Widget? moviesStatus = _moviesStatus(snapshot);
-          final List<Movie> trending = trendingMovies(_movies);
-          final List<Movie> allMovies = sortMovies(_movies, _sort);
-
-          return ListView(
-            padding: const EdgeInsets.only(top: AppSpacing.s, bottom: AppSpacing.m),
-            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            children: <Widget>[
-              Padding(
-                padding: AppSpacing.screen,
-                child: _buildGreeting(),
-              ),
-              const SizedBox(height: AppSpacing.m),
-              Padding(
-                padding: AppSpacing.screen,
-                child: _buildSearchBar(),
-              ),
-              const SizedBox(height: AppSpacing.m),
-              Padding(
-                padding: AppSpacing.screen,
-                child: _buildQuickAccess(),
-              ),
-              const SizedBox(height: AppSpacing.l),
-
-              // Trending Now
-              Padding(
-                padding: AppSpacing.screen,
-                child: SectionHeader(
-                  title: 'Trending Now',
-                  action: SeeAllButton(
-                    onPressed: () => _openSearch(sort: MovieSort.popular),
-                  ),
-                ),
-              ),
-              const SizedBox(height: AppSpacing.s),
-              moviesStatus ?? _buildTrendingRow(trending),
-              const SizedBox(height: AppSpacing.l),
-
-              // Hot Debates
-              const Padding(
-                padding: AppSpacing.screen,
-                child: SectionHeader(title: 'Hot Debates'),
-              ),
-              const SizedBox(height: AppSpacing.s),
-              for (final _HotDebate debate in _hotDebates)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    AppSpacing.m, 0, AppSpacing.m, AppSpacing.m),
-                  child: _HotDebateCard(
-                    debate: debate,
-                    onOpen: () => _openReviews(debate),
-                    onCounterReviews: () => _openCounterReviews(debate.review),
-                    onChallenge: () => _openCounterReviews(debate.review),
-                  ),
-                ),
-              const SizedBox(height: AppSpacing.s),
-
-              // All Movies
-              Padding(
-                padding: AppSpacing.screen,
-                child: SectionHeader(
-                  title: 'All Movies',
-                  action: TextButton.icon(
-                    onPressed: _openSortSheet,
-                    icon: const Icon(Icons.sort, size: 18),
-                    label: Text('Sort: ${_sort.label}'),
-                  ),
-                ),
-              ),
-              const SizedBox(height: AppSpacing.s),
-              for (final Movie movie in allMovies)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    AppSpacing.m, 0, AppSpacing.m, AppSpacing.m),
-                  child: MovieListCard(
-                    movie: movie,
-                    onTap: () => _openMovie(movie),
-                  ),
-                ),
-            ],
-          );
-        },
+      // The Hot Debates listener sits outside the scrolling list.
+      body: StreamBuilder<List<Review>>(
+        stream: _hotDebatesStream,
+        builder: (
+          BuildContext context,
+          AsyncSnapshot<List<Review>> debatesSnapshot,
+        ) => _buildBody(debatesSnapshot),
       ),
       bottomNavigationBar: const AppBottomNav(),
+    );
+  }
+
+  Widget _buildBody(AsyncSnapshot<List<Review>> debatesSnapshot) {
+    return StreamBuilder<List<Movie>>(
+      stream: _moviesStream,
+      builder: (BuildContext context, AsyncSnapshot<List<Movie>> snapshot) {
+        _movies = snapshot.data ?? <Movie>[];
+        final Widget? moviesStatus = _moviesStatus(snapshot);
+        final List<Movie> trending = trendingMovies(_movies);
+        final List<Movie> allMovies = sortMovies(_movies, _sort);
+
+        return ListView(
+          padding: const EdgeInsets.only(
+            top: AppSpacing.s,
+            bottom: AppSpacing.m,
+          ),
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          children: <Widget>[
+            Padding(padding: AppSpacing.screen, child: _buildGreeting()),
+            const SizedBox(height: AppSpacing.m),
+            Padding(padding: AppSpacing.screen, child: _buildSearchBar()),
+            const SizedBox(height: AppSpacing.m),
+            Padding(padding: AppSpacing.screen, child: _buildQuickAccess()),
+            const SizedBox(height: AppSpacing.l),
+
+            // Trending Now
+            Padding(
+              padding: AppSpacing.screen,
+              child: SectionHeader(
+                title: 'Trending Now',
+                action: SeeAllButton(
+                  onPressed: () => _openSearch(sort: MovieSort.popular),
+                ),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.s),
+            moviesStatus ?? _buildTrendingRow(trending),
+            const SizedBox(height: AppSpacing.l),
+
+            // Hot Debates
+            const Padding(
+              padding: AppSpacing.screen,
+              child: SectionHeader(title: 'Hot Debates'),
+            ),
+            const SizedBox(height: AppSpacing.s),
+            _buildHotDebates(debatesSnapshot),
+            const SizedBox(height: AppSpacing.s),
+
+            // All Movies
+            Padding(
+              padding: AppSpacing.screen,
+              child: SectionHeader(
+                title: 'All Movies',
+                action: TextButton.icon(
+                  onPressed: _openSortSheet,
+                  icon: const Icon(Icons.sort, size: 18),
+                  label: Text('Sort: ${_sort.label}'),
+                ),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.s),
+            for (final Movie movie in allMovies)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.m,
+                  0,
+                  AppSpacing.m,
+                  AppSpacing.m,
+                ),
+                child: MovieListCard(
+                  movie: movie,
+                  onTap: () => _openMovie(movie),
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 
@@ -285,6 +246,40 @@ class _HomeScreenState extends State<HomeScreen> {
       return _statusText('No movies yet.');
     }
     return null;
+  }
+
+  Widget _buildHotDebates(AsyncSnapshot<List<Review>> snapshot) {
+    if (snapshot.hasError) {
+      return const DataStatus.error('Could not load debates.');
+    }
+    if (!snapshot.hasData) {
+      return const DataStatus.loading();
+    }
+    final List<Review> debates = snapshot.data!;
+    if (debates.isEmpty) {
+      return const DataStatus.empty(
+        'No debates yet. Challenge a review to start one!',
+      );
+    }
+    return Column(
+      children: <Widget>[
+        for (final Review review in debates)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.m,
+              0,
+              AppSpacing.m,
+              AppSpacing.m,
+            ),
+            child: _HotDebateCard(
+              review: review,
+              onOpen: () => _openReviews(review),
+              onCounterReviews: () => _openCounterReviews(review),
+              onChallenge: () => _openCounterReviews(review),
+            ),
+          ),
+      ],
+    );
   }
 
   Widget _statusText(String text) {
@@ -322,10 +317,7 @@ class _HomeScreenState extends State<HomeScreen> {
         prefixIcon: const Icon(Icons.search),
         suffixIcon: Padding(
           padding: const EdgeInsets.only(right: AppSpacing.xs),
-          child: TextButton(
-            onPressed: _submitSearch,
-            child: const Text('GO'),
-          ),
+          child: TextButton(onPressed: _submitSearch, child: const Text('GO')),
         ),
       ),
     );
@@ -401,21 +393,19 @@ class _HomeScreenState extends State<HomeScreen> {
 
 class _HotDebateCard extends StatelessWidget {
   const _HotDebateCard({
-    required this.debate,
+    required this.review,
     required this.onOpen,
     required this.onCounterReviews,
     required this.onChallenge,
   });
 
-  final _HotDebate debate;
+  final Review review;
   final VoidCallback onOpen;
   final VoidCallback onCounterReviews;
   final VoidCallback onChallenge;
 
   @override
   Widget build(BuildContext context) {
-    final Review review = debate.review;
-
     return Card(
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -435,7 +425,7 @@ class _HotDebateCard extends StatelessWidget {
                   const SizedBox(width: AppSpacing.xs),
                   Expanded(
                     child: Text(
-                      debate.movieTitle.toUpperCase(),
+                      review.movieTitle.toUpperCase(),
                       style: AppText.overline.copyWith(color: AppColors.red),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,

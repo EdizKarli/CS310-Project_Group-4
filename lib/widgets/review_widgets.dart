@@ -102,7 +102,10 @@ class AuthorRow extends StatelessWidget {
         CircleAvatar(
           radius: 18,
           backgroundColor: AppColors.surfaceLight,
-          child: Text(username[0].toUpperCase(), style: AppText.label),
+          child: Text(
+            username.isEmpty ? '?' : username[0].toUpperCase(),
+            style: AppText.label,
+          ),
         ),
         const SizedBox(width: AppSpacing.s),
         Expanded(

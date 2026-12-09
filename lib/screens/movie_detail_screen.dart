@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
-import '../models/counter_review.dart';
 import '../models/movie.dart';
 import '../models/review.dart';
+import '../providers/auth_provider.dart';
+import '../services/review_service.dart';
 import '../utils/app_colors.dart';
 import '../utils/app_styles.dart';
 import '../widgets/app_bottom_nav.dart';
@@ -28,118 +30,106 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
   /// How many reviews are shown here before "See all".
   static const int _topReviewCount = 3;
 
-  /// Placeholder data until reviews are loaded from Firebase in Step 3.
-  late final List<Review> _reviews = _sampleReviews(widget.movie);
+  /// This movie's reviews, loaded from Firestore. Created once here (not in
+  /// build) so the screen keeps a single listener.
+  late final Stream<List<Review>> _reviewsStream;
 
-  bool _isOwn(Review review) => review.username == WriteReviewScreen.currentUser;
+  @override
+  void initState() {
+    super.initState();
+    _reviewsStream =
+        ReviewService.of(context).watchReviewsForMovie(widget.movie.id);
+  }
 
-  /// Total shown in the header: the movie's count plus reviews written here.
-  int get _reviewCount =>
-      widget.movie.reviewCount + _reviews.where(_isOwn).length;
-
-  /// The user's own reviews first, then the most liked ones.
-  List<Review> get _topReviews {
-    final List<Review> list = List<Review>.of(_reviews)
+  /// The signed-in user's own review first, then the most liked ones.
+  List<Review> _topReviews(List<Review> reviews, String? uid) {
+    final List<Review> list = List<Review>.of(reviews)
       ..sort((Review a, Review b) {
-        if (_isOwn(a) != _isOwn(b)) return _isOwn(a) ? -1 : 1;
+        final bool aOwn = a.isWrittenBy(uid);
+        if (aOwn != b.isWrittenBy(uid)) return aOwn ? -1 : 1;
         return b.likes.compareTo(a.likes);
       });
     return list.take(_topReviewCount).toList();
   }
 
-  void _showMessage(String text, {SnackBarAction? action}) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(text), action: action));
-  }
-
-  void _toggleLike(Review r) {
-    setState(() {
-      if (r.isLiked) {
-        r.isLiked = false;
-        r.likes--;
-      } else {
-        r.isLiked = true;
-        r.likes++;
-        if (r.isDisliked) {
-          r.isDisliked = false;
-          r.dislikes--;
-        }
-      }
-    });
-  }
-
-  void _toggleDislike(Review r) {
-    setState(() {
-      if (r.isDisliked) {
-        r.isDisliked = false;
-        r.dislikes--;
-      } else {
-        r.isDisliked = true;
-        r.dislikes++;
-        if (r.isLiked) {
-          r.isLiked = false;
-          r.likes--;
-        }
-      }
-    });
-  }
-
-  // Removes the card right away; "Undo" puts it back in the same place.
-  void _deleteReview(Review review) {
-    final int index = _reviews.indexOf(review);
-    setState(() => _reviews.remove(review));
-    _showMessage(
-      'Review deleted',
-      action: SnackBarAction(
-        label: 'Undo',
-        onPressed: () {
-          if (!mounted) return;
-          setState(() => _reviews.insert(index, review));
-        },
-      ),
+  /// The movie with its counts worked out from the loaded reviews, so the
+  /// header stays correct while reviews are added or removed.
+  Movie _withLiveCounts(Movie movie, List<Review>? reviews) {
+    if (reviews == null) return movie;
+    return movie.copyWith(
+      reviewCount: reviews.length,
+      ratingTotal: reviews.fold<int>(0, (int sum, Review r) => sum + r.rating),
+      debateCount:
+          reviews.fold<int>(0, (int sum, Review r) => sum + r.counterCount),
     );
   }
 
-  // Waits for the new review from the Write Review screen and adds it on top.
-  Future<void> _openWriteReview() async {
-    final Review? review = await Navigator.push<Review>(
+  void _showMessage(String text) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  // TODO(3.2): save with ReviewService (add or remove the uid in likedBy).
+  void _toggleLike(Review review) => _showMessage('Likes are not saved yet.');
+
+  // TODO(3.2): save with ReviewService (add or remove the uid in dislikedBy).
+  void _toggleDislike(Review review) =>
+      _showMessage('Dislikes are not saved yet.');
+
+  // TODO(3.2): delete with ReviewService, then show "Review deleted".
+  void _deleteReview(Review review) =>
+      _showMessage('Deleting reviews is not available yet.');
+
+  // A saved review shows up in the list by itself, because the list listens
+  // to Firestore.
+  void _openWriteReview() {
+    Navigator.push(
       context,
-      MaterialPageRoute<Review>(
+      MaterialPageRoute<void>(
         builder: (_) => WriteReviewScreen(movie: widget.movie),
       ),
     );
-    if (review == null || !mounted) return;
-    setState(() => _reviews.insert(0, review));
   }
 
-  Future<void> _openAllReviews() async {
-    await Navigator.push(
+  void _openAllReviews() {
+    Navigator.push(
       context,
       MaterialPageRoute<void>(
-        builder: (_) => ReviewsScreen(movieTitle: widget.movie.title),
+        builder: (_) => ReviewsScreen(
+          movieId: widget.movie.id,
+          movieTitle: widget.movie.title,
+        ),
       ),
     );
-    if (!mounted) return;
-    setState(() {});
   }
 
-  Future<void> _openCounterReviews(Review review) async {
-    await Navigator.push(
+  void _openCounterReviews(Review review) {
+    Navigator.push(
       context,
       MaterialPageRoute<void>(
         builder: (_) => CounterReviewsScreen(review: review),
       ),
     );
-    // Counter reviews may have been added, so refresh the counts.
-    if (!mounted) return;
-    setState(() {});
   }
 
   @override
   Widget build(BuildContext context) {
-    final Movie movie = widget.movie;
-    final List<Review> topReviews = _topReviews;
+    final String? uid = context.select<AuthProvider?, String?>(
+      (AuthProvider? auth) => auth?.currentUid,
+    );
+
+    return StreamBuilder<List<Review>>(
+      stream: _reviewsStream,
+      builder: (BuildContext context, AsyncSnapshot<List<Review>> snapshot) {
+        return _buildPage(snapshot, uid);
+      },
+    );
+  }
+
+  Widget _buildPage(AsyncSnapshot<List<Review>> snapshot, String? uid) {
+    final List<Review>? reviews = snapshot.hasError ? null : snapshot.data;
+    final Movie movie = _withLiveCounts(widget.movie, reviews);
 
     return Scaffold(
       appBar: AppBar(
@@ -164,7 +154,7 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
       body: ListView(
         padding: const EdgeInsets.all(AppSpacing.m),
         children: <Widget>[
-          _MovieHeader(movie: movie, reviewCount: _reviewCount),
+          _MovieHeader(movie: movie),
           const SizedBox(height: AppSpacing.l),
 
           // Summary
@@ -187,45 +177,57 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
           SectionHeader(
             title: 'Top Reviews',
             action: SeeAllButton(
-              label: 'See all ($_reviewCount)',
+              label: 'See all (${movie.reviewCount})',
               onPressed: _openAllReviews,
             ),
           ),
           const SizedBox(height: AppSpacing.s),
-          if (topReviews.isEmpty)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: AppSpacing.l),
-              child: Text(
-                'No reviews yet. Be the first to write one!',
-                style: AppText.bodySecondary,
-                textAlign: TextAlign.center,
-              ),
-            ),
-          for (final Review review in topReviews)
-            Padding(
-              padding: const EdgeInsets.only(bottom: AppSpacing.m),
-              child: _TopReviewCard(
-                review: review,
-                isOwn: _isOwn(review),
-                onLike: () => _toggleLike(review),
-                onDislike: () => _toggleDislike(review),
-                onCounterReviews: () => _openCounterReviews(review),
-                onDelete: () => _deleteReview(review),
-              ),
-            ),
+          ..._buildTopReviews(snapshot, uid),
         ],
       ),
       bottomNavigationBar: const AppBottomNav(),
     );
   }
+
+  List<Widget> _buildTopReviews(
+    AsyncSnapshot<List<Review>> snapshot,
+    String? uid,
+  ) {
+    if (snapshot.hasError) {
+      return const <Widget>[DataStatus.error('Could not load reviews.')];
+    }
+    if (!snapshot.hasData) {
+      return const <Widget>[DataStatus.loading()];
+    }
+    if (snapshot.data!.isEmpty) {
+      return const <Widget>[
+        DataStatus.empty('No reviews yet. Be the first to write one!'),
+      ];
+    }
+    return <Widget>[
+      for (final Review review in _topReviews(snapshot.data!, uid))
+        Padding(
+          padding: const EdgeInsets.only(bottom: AppSpacing.m),
+          child: _TopReviewCard(
+            review: review,
+            isOwn: review.isWrittenBy(uid),
+            isLiked: review.isLikedBy(uid),
+            isDisliked: review.isDislikedBy(uid),
+            onLike: () => _toggleLike(review),
+            onDislike: () => _toggleDislike(review),
+            onCounterReviews: () => _openCounterReviews(review),
+            onDelete: () => _deleteReview(review),
+          ),
+        ),
+    ];
+  }
 }
 
 /// Poster on the left, title, year, genres and rating on the right.
 class _MovieHeader extends StatelessWidget {
-  const _MovieHeader({required this.movie, required this.reviewCount});
+  const _MovieHeader({required this.movie});
 
   final Movie movie;
-  final int reviewCount;
 
   @override
   Widget build(BuildContext context) {
@@ -265,7 +267,8 @@ class _MovieHeader extends StatelessWidget {
                   MovieRatingBox(rating: movie.rating),
                   const SizedBox(height: AppSpacing.s),
                   Text(
-                    '$reviewCount REVIEWS · ${movie.debateCount} DEBATES',
+                    '${movie.reviewCount} REVIEWS · '
+                    '${movie.debateCount} DEBATES',
                     style: AppText.overline,
                   ),
                 ],
@@ -307,6 +310,8 @@ class _TopReviewCard extends StatelessWidget {
   const _TopReviewCard({
     required this.review,
     required this.isOwn,
+    required this.isLiked,
+    required this.isDisliked,
     required this.onLike,
     required this.onDislike,
     required this.onCounterReviews,
@@ -315,6 +320,8 @@ class _TopReviewCard extends StatelessWidget {
 
   final Review review;
   final bool isOwn;
+  final bool isLiked;
+  final bool isDisliked;
   final VoidCallback onLike;
   final VoidCallback onDislike;
   final VoidCallback onCounterReviews;
@@ -348,13 +355,13 @@ class _TopReviewCard extends StatelessWidget {
                 PillButton(
                   icon: Icons.thumb_up_alt_outlined,
                   label: 'Like ${review.likes}',
-                  selected: review.isLiked,
+                  selected: isLiked,
                   onTap: onLike,
                 ),
                 PillButton(
                   icon: Icons.thumb_down_alt_outlined,
                   label: 'Dislike ${review.dislikes}',
-                  selected: review.isDisliked,
+                  selected: isDisliked,
                   onTap: onDislike,
                 ),
                 PillButton(
@@ -376,42 +383,4 @@ class _TopReviewCard extends StatelessWidget {
       ),
     );
   }
-}
-
-/// Three example reviews for [movie] (the ids stay unique per movie).
-List<Review> _sampleReviews(Movie movie) {
-  return <Review>[
-    Review(
-      id: 1,
-      username: 'username01',
-      date: DateTime(2026, 11, 12),
-      rating: 8,
-      text: 'The story is strong and the ending stays with you for days '
-          'after watching it. ${movie.title} rewards you for paying '
-          'attention to the small details in the first half.',
-      likes: 12,
-      dislikes: 3,
-      counterReviews: sampleCounterReviews(5),
-    ),
-    Review(
-      id: 2,
-      username: 'username02',
-      date: DateTime(2026, 11, 10),
-      rating: 4,
-      text: 'Looks great but the plot is too confusing for me.',
-      likes: 8,
-      dislikes: 6,
-      counterReviews: sampleCounterReviews(2),
-    ),
-    Review(
-      id: 3,
-      username: 'username03',
-      date: DateTime(2026, 11, 13),
-      rating: 7,
-      text: 'Good acting and music. The middle part is a bit slow, but it '
-          'is still worth watching on a big screen if you can.',
-      likes: 4,
-      dislikes: 1,
-    ),
-  ];
 }

@@ -6,9 +6,21 @@ import 'package:cinedeb/widgets/movie_widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'test_data.dart';
+
 void main() {
   Widget buildTestApp(Widget home) {
-    return MaterialApp(theme: AppTheme.dark, home: home);
+    return withProviders(MaterialApp(theme: AppTheme.dark, home: home));
+  }
+
+  // Home with the test movies, after its streams have delivered their data.
+  Future<void> pumpHome(WidgetTester tester) async {
+    await tester.pumpWidget(
+      buildTestApp(
+        HomeScreen(moviesStream: Stream<List<Movie>>.value(testMovies)),
+      ),
+    );
+    await tester.pump();
   }
 
   void setScreenSize(WidgetTester tester, Size size) {
@@ -49,7 +61,9 @@ void main() {
     ) async {
       setScreenSize(tester, const Size(412, 915));
       await tester.pumpWidget(
-        buildTestApp(const SearchResultsScreen(initialQuery: 'parasite')),
+        buildTestApp(
+          SearchResultsScreen(initialQuery: 'parasite', movies: testMovies),
+        ),
       );
 
       expect(find.text('FILTERS'), findsOneWidget);
@@ -63,7 +77,9 @@ void main() {
       WidgetTester tester,
     ) async {
       setScreenSize(tester, const Size(412, 915));
-      await tester.pumpWidget(buildTestApp(const SearchResultsScreen()));
+      await tester.pumpWidget(
+        buildTestApp(SearchResultsScreen(movies: testMovies)),
+      );
       expect(find.text('3 MOVIES'), findsOneWidget);
 
       await tester.enterText(find.byType(TextField), 'whip');
@@ -81,7 +97,9 @@ void main() {
       WidgetTester tester,
     ) async {
       setScreenSize(tester, const Size(412, 915));
-      await tester.pumpWidget(buildTestApp(const SearchResultsScreen()));
+      await tester.pumpWidget(
+        buildTestApp(SearchResultsScreen(movies: testMovies)),
+      );
 
       await tester.enterText(find.byType(TextField), '2014');
       await tester.pump();
@@ -102,7 +120,9 @@ void main() {
     ) async {
       setScreenSize(tester, const Size(412, 915));
       await tester.pumpWidget(
-        buildTestApp(const SearchResultsScreen(initialQuery: 'zzz')),
+        buildTestApp(
+          SearchResultsScreen(initialQuery: 'zzz', movies: testMovies),
+        ),
       );
 
       expect(find.text('0 RESULTS FOR "ZZZ"'), findsOneWidget);
@@ -117,7 +137,9 @@ void main() {
       WidgetTester tester,
     ) async {
       setScreenSize(tester, const Size(412, 915));
-      await tester.pumpWidget(buildTestApp(const SearchResultsScreen()));
+      await tester.pumpWidget(
+        buildTestApp(SearchResultsScreen(movies: testMovies)),
+      );
       expect(find.text('Clear filters'), findsNothing);
 
       await pickOption(tester, 'Rating: Any', '8.5+');
@@ -139,7 +161,9 @@ void main() {
       WidgetTester tester,
     ) async {
       setScreenSize(tester, const Size(412, 915));
-      await tester.pumpWidget(buildTestApp(const SearchResultsScreen()));
+      await tester.pumpWidget(
+        buildTestApp(SearchResultsScreen(movies: testMovies)),
+      );
 
       await pickOption(tester, 'Year: Any', 'Before 2000');
       expect(find.text('Year: Before 2000'), findsOneWidget);
@@ -152,7 +176,9 @@ void main() {
     ) async {
       setScreenSize(tester, const Size(412, 915));
       await tester.pumpWidget(
-        buildTestApp(const SearchResultsScreen(initialSort: MovieSort.title)),
+        buildTestApp(
+          SearchResultsScreen(initialSort: MovieSort.title, movies: testMovies),
+        ),
       );
       expect(firstResultTitle(tester), 'Inception');
 
@@ -167,7 +193,7 @@ void main() {
       WidgetTester tester,
     ) async {
       setScreenSize(tester, const Size(412, 915));
-      await tester.pumpWidget(buildTestApp(HomeScreen(moviesStream: Stream<List<Movie>>.value(sampleMovies))));
+      await pumpHome(tester);
 
       await tester.tap(find.text('Top rated'));
       await tester.pumpAndSettle();
@@ -184,7 +210,7 @@ void main() {
       WidgetTester tester,
     ) async {
       setScreenSize(tester, const Size(412, 915));
-      await tester.pumpWidget(buildTestApp(HomeScreen(moviesStream: Stream<List<Movie>>.value(sampleMovies))));
+      await pumpHome(tester);
 
       await tester.enterText(find.byType(TextField), 'inception');
       await tester.tap(find.text('GO'));
@@ -213,7 +239,9 @@ void main() {
       (WidgetTester tester) async {
         setScreenSize(tester, size);
         await tester.pumpWidget(
-          buildTestApp(const SearchResultsScreen(initialQuery: 'a')),
+          buildTestApp(
+            SearchResultsScreen(initialQuery: 'a', movies: testMovies),
+          ),
         );
 
         // The longest picker (genres) must fit too.

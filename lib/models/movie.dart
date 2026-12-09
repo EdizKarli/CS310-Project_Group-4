@@ -1,58 +1,121 @@
+import 'parse_utils.dart';
+
+/// A movie stored in Firestore at `movies/{id}`
+///
+/// The rating is not stored directly: each movie keeps the sum of all review
+/// ratings ([ratingTotal]) and the number of reviews ([reviewCount]), and the
+/// average is worked out from those two numbers.
 class Movie {
   const Movie({
     required this.id,
     required this.title,
     required this.year,
     required this.genres,
-    required this.rating,
-    required this.reviewCount,
-    required this.debateCount,
     this.posterUrl,
     this.summary = '',
+    this.reviewCount = 0,
+    this.ratingTotal = 0,
+    this.debateCount = 0,
+    this.createdAt,
   });
 
+  /// Builds a movie from a Firestore document. [id] is the document ID.
+  /// Missing or wrongly typed fields fall back to safe defaults.
   factory Movie.fromMap(String id, Map<String, dynamic> map) {
-    final int reviewCount = (map['reviewCount'] as num?)?.toInt() ?? 0;
-    final num ratingTotal = map['ratingTotal'] as num? ?? 0;
+    final String title = Parse.string(map['title']).trim();
     return Movie(
       id: id,
-      title: map['title'] as String? ?? 'Untitled',
-      year: (map['year'] as num?)?.toInt() ?? 0,
-      genres: List<String>.from(map['genres'] as List? ?? <String>[]),
-      rating: reviewCount == 0 ? 0 : ratingTotal / reviewCount,
-      reviewCount: reviewCount,
-      debateCount: (map['debateCount'] as num?)?.toInt() ?? 0,
-      posterUrl: map['posterUrl'] as String?,
-      summary: map['summary'] as String? ?? '',
+      title: title.isEmpty ? 'Untitled' : title,
+      year: Parse.integer(map['year']),
+      genres: Parse.stringList(map['genres']),
+      posterUrl: Parse.optionalString(map['posterUrl']),
+      summary: Parse.string(map['summary']).trim(),
+      reviewCount: _notNegative(Parse.integer(map['reviewCount'])),
+      ratingTotal: _notNegative(Parse.integer(map['ratingTotal'])),
+      debateCount: _notNegative(Parse.integer(map['debateCount'])),
+      createdAt: Parse.optionalDate(map['createdAt']),
     );
   }
 
+  /// Builds a movie from plain JSON, where the ID is stored in the map.
+  factory Movie.fromJson(Map<String, dynamic> json) =>
+      Movie.fromMap(Parse.string(json['id']), json);
+
+  /// Firestore document fields.
   Map<String, dynamic> toMap() {
     return <String, dynamic>{
       'title': title,
       'year': year,
       'genres': genres,
-      'reviewCount': reviewCount,
-      'ratingTotal': rating * reviewCount,
-      'debateCount': debateCount,
       'posterUrl': posterUrl,
       'summary': summary,
+      'reviewCount': reviewCount,
+      'ratingTotal': ratingTotal,
+      'debateCount': debateCount,
+      if (createdAt != null) 'createdAt': Parse.toTimestamp(createdAt),
     };
+  }
+
+  /// Plain JSON with the ID included and dates as ISO-8601 text.
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      'id': id,
+      ...toMap(),
+      'createdAt': Parse.toIsoString(createdAt),
+    };
+  }
+
+  Movie copyWith({
+    String? id,
+    String? title,
+    int? year,
+    List<String>? genres,
+    String? posterUrl,
+    String? summary,
+    int? reviewCount,
+    int? ratingTotal,
+    int? debateCount,
+    DateTime? createdAt,
+  }) {
+    return Movie(
+      id: id ?? this.id,
+      title: title ?? this.title,
+      year: year ?? this.year,
+      genres: genres ?? this.genres,
+      posterUrl: posterUrl ?? this.posterUrl,
+      summary: summary ?? this.summary,
+      reviewCount: reviewCount ?? this.reviewCount,
+      ratingTotal: ratingTotal ?? this.ratingTotal,
+      debateCount: debateCount ?? this.debateCount,
+      createdAt: createdAt ?? this.createdAt,
+    );
   }
 
   final String id;
   final String title;
   final int year;
   final List<String> genres;
-
-  /// Average CineDeb rating out of 10.
-  final double rating;
-  final int reviewCount;
-  final int debateCount;
   final String? posterUrl;
 
   /// Short plot description shown on the Movie Detail screen.
   final String summary;
+
+  /// Number of reviews written for this movie.
+  final int reviewCount;
+
+  /// Sum of the ratings (1–10) of all reviews of this movie.
+  final int ratingTotal;
+
+  /// Number of counter-reviews written on this movie's reviews.
+  final int debateCount;
+
+  /// When the movie was added to Firestore, if known.
+  final DateTime? createdAt;
+
+  /// Average CineDeb rating out of 10, or 0 when there are no reviews yet.
+  double get rating => reviewCount == 0 ? 0 : ratingTotal / reviewCount;
+
+  static int _notNegative(int value) => value < 0 ? 0 : value;
 
   /// e.g. "Sci-Fi · Action"
   String get genreLabel => genres.join(' · ');
@@ -154,54 +217,3 @@ List<Movie> trendingMovies(List<Movie> movies, {int count = 6}) {
     ..sort((a, b) => b.debateCount.compareTo(a.debateCount));
   return list.take(count).toList();
 }
-
-/// Placeholder data until movies are loaded from Firebase in Step 3.
-const List<Movie> sampleMovies = <Movie>[
-  Movie(
-    id: 'inception',
-    title: 'Inception',
-    year: 2010,
-    genres: <String>['Sci-Fi', 'Action'],
-    rating: 8.4,
-    reviewCount: 124,
-    debateCount: 38,
-    posterUrl:
-        'https://m.media-amazon.com/images/M/MV5BMjAxMzY3NjcxNF5BMl5BanBnXkFtZTcwNTI5OTM0Mw@@._V1_FMjpg_UX1000_.jpg',
-    summary:
-        'A thief who steals secrets from people\'s dreams is offered one last '
-        'job: instead of stealing an idea, he has to plant one. The deeper '
-        'his team goes into dreams inside dreams, the harder it gets to tell '
-        'what is real.',
-  ),
-  Movie(
-    id: 'parasite',
-    title: 'Parasite',
-    year: 2019,
-    genres: <String>['Thriller', 'Drama'],
-    rating: 8.6,
-    reviewCount: 88,
-    debateCount: 30,
-    posterUrl:
-        'https://m.media-amazon.com/images/M/MV5BYjk1Y2U4MjQtY2ZiNS00OWQyLWI3MmYtZWUwNmRjYWRiNWNhXkEyXkFqcGc@._V1_.jpg',
-    summary:
-        'A poor family in Seoul gets hired one by one by a rich household by '
-        'pretending to be unrelated experts. Their plan works well until a '
-        'secret hidden inside the house turns the comedy into a tense '
-        'thriller.',
-  ),
-  Movie(
-    id: 'whiplash',
-    title: 'Whiplash',
-    year: 2014,
-    genres: <String>['Drama', 'Music'],
-    rating: 8.5,
-    reviewCount: 59,
-    debateCount: 12,
-    posterUrl:
-        'https://upload.wikimedia.org/wikipedia/tr/7/7e/Whiplash_%28film%2C_2014%29.jpg',
-    summary:
-        'A young jazz drummer joins the top band of a music school, led by a '
-        'very harsh teacher. Pushed to his limits, he has to decide how much '
-        'he is ready to give up to become great.',
-  ),
-];

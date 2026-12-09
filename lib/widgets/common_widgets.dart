@@ -29,6 +29,54 @@ class SectionHeader extends StatelessWidget {
   }
 }
 
+/// What a list loaded from the data source looks like while it is not ready
+/// to show: a spinner while loading, or a centred message when the list is
+/// empty or loading failed.
+class DataStatus extends StatelessWidget {
+  const DataStatus.loading({super.key})
+      : message = null,
+        isError = false;
+
+  const DataStatus.empty(String this.message, {super.key}) : isError = false;
+
+  const DataStatus.error(String this.message, {super.key}) : isError = true;
+
+  final String? message;
+  final bool isError;
+
+  @override
+  Widget build(BuildContext context) {
+    final Widget child = message == null
+        ? const CircularProgressIndicator()
+        : Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              if (isError) ...<Widget>[
+                const Icon(Icons.error_outline, color: AppColors.error),
+                const SizedBox(width: AppSpacing.s),
+              ],
+              Flexible(
+                child: Text(
+                  message!,
+                  style: isError
+                      ? AppText.bodySecondary.copyWith(color: AppColors.error)
+                      : AppText.bodySecondary,
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            ],
+          );
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.m,
+        vertical: AppSpacing.l,
+      ),
+      child: Center(child: child),
+    );
+  }
+}
+
 /// Text button with a trailing arrow, used for "See all" links.
 class SeeAllButton extends StatelessWidget {
   const SeeAllButton({super.key, required this.onPressed, this.label = 'See all'});

@@ -1,4 +1,5 @@
 import 'package:cinedeb/models/movie.dart';
+import 'package:cinedeb/models/review.dart';
 import 'package:cinedeb/screens/home_screen.dart';
 import 'package:cinedeb/screens/profile_screen.dart';
 import 'package:cinedeb/utils/app_theme.dart';
@@ -6,9 +7,27 @@ import 'package:cinedeb/widgets/movie_widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'test_data.dart';
+
 void main() {
-  Widget buildTestApp() {
-    return MaterialApp(theme: AppTheme.dark, home: HomeScreen(moviesStream: Stream<List<Movie>>.value(sampleMovies)));
+  Widget buildTestApp({FakeReviewService? reviewService}) {
+    return withProviders(
+      MaterialApp(
+        theme: AppTheme.dark,
+        home: HomeScreen(moviesStream: Stream<List<Movie>>.value(testMovies)),
+      ),
+      reviewService: reviewService,
+      signedInAs: testUser,
+    );
+  }
+
+  // Builds the screen and lets the movie and review streams deliver data.
+  Future<void> pumpHome(
+    WidgetTester tester, {
+    FakeReviewService? service,
+  }) async {
+    await tester.pumpWidget(buildTestApp(reviewService: service));
+    await tester.pump();
   }
 
   void setScreenSize(WidgetTester tester, Size size) {
@@ -37,7 +56,7 @@ void main() {
     WidgetTester tester,
   ) async {
     setScreenSize(tester, const Size(412, 915));
-    await tester.pumpWidget(buildTestApp());
+    await pumpHome(tester);
 
     expect(find.text('CINEDEB'), findsOneWidget);
     expect(find.text('WELCOME BACK, @CINEDEB_USER'), findsOneWidget);
@@ -58,11 +77,51 @@ void main() {
     expect(find.text('Sort: Popular'), findsOneWidget);
   });
 
+  testWidgets('Hot Debates shows the most debated reviews from the service', (
+    WidgetTester tester,
+  ) async {
+    setScreenSize(tester, const Size(412, 915));
+    await pumpHome(tester);
+
+    // inception_u1 has 5 counters, inception_u2 has 2, inception_u3 has none.
+    await scrollTo(tester, find.text('5 Counter Reviews'));
+    expect(find.text('5 Counter Reviews'), findsOneWidget);
+    await scrollTo(tester, find.text('2 Counter Reviews'));
+    expect(find.text('2 Counter Reviews'), findsOneWidget);
+    expect(find.text('0 Counter Reviews'), findsNothing);
+  });
+
+  testWidgets('Hot Debates shows a message when there are no debates', (
+    WidgetTester tester,
+  ) async {
+    setScreenSize(tester, const Size(412, 915));
+    await pumpHome(tester, service: FakeReviewService(reviews: <Review>[]));
+
+    await scrollTo(
+      tester,
+      find.text('No debates yet. Challenge a review to start one!'),
+    );
+    expect(
+      find.text('No debates yet. Challenge a review to start one!'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('Hot Debates shows an error when loading fails', (
+    WidgetTester tester,
+  ) async {
+    setScreenSize(tester, const Size(412, 915));
+    await pumpHome(tester, service: FakeReviewService(fail: true));
+
+    await scrollTo(tester, find.text('Could not load debates.'));
+    expect(find.text('Could not load debates.'), findsOneWidget);
+  });
+
   testWidgets('Sort sheet changes the order of All Movies', (
     WidgetTester tester,
   ) async {
     setScreenSize(tester, const Size(412, 915));
-    await tester.pumpWidget(buildTestApp());
+    await pumpHome(tester);
 
     await scrollTo(tester, find.text('Sort: Popular'));
     // Most reviewed movie comes first by default.
@@ -83,12 +142,13 @@ void main() {
     WidgetTester tester,
   ) async {
     setScreenSize(tester, const Size(412, 915));
-    await tester.pumpWidget(buildTestApp());
+    await pumpHome(tester);
 
     await tester.tap(find.text('My counters'));
     await tester.pumpAndSettle();
     expect(find.byType(ProfileScreen), findsOneWidget);
-    expect(find.textContaining("On username02's review"), findsOneWidget);
+    // username02's counter-review on username01's review.
+    expect(find.textContaining("On username01's review"), findsOneWidget);
 
     // Home in the bottom bar returns to the Home screen.
     await tester.tap(find.text('Home'));
@@ -100,13 +160,16 @@ void main() {
     WidgetTester tester,
   ) async {
     setScreenSize(tester, const Size(412, 915));
-    await tester.pumpWidget(buildTestApp());
+    await pumpHome(tester);
 
     await scrollTo(tester, find.text('5 Counter Reviews'));
     await tester.tap(find.text('5 Counter Reviews'));
     await tester.pumpAndSettle();
     expect(find.text('Counter Reviews'), findsOneWidget);
     expect(find.text("on username01's review"), findsOneWidget);
+    // The two counter-reviews in the test data.
+    expect(find.text('2 Counter Reviews'), findsOneWidget);
+    expect(find.text('debater01'), findsOneWidget);
 
     await tester.tap(find.text('Home'));
     await tester.pumpAndSettle();
@@ -118,13 +181,49 @@ void main() {
     WidgetTester tester,
   ) async {
     setScreenSize(tester, const Size(412, 915));
-    await tester.pumpWidget(buildTestApp());
+    await pumpHome(tester);
 
-    await scrollTo(tester, find.text('INCEPTION'));
-    await tester.tap(find.text('INCEPTION'));
+    await scrollTo(tester, find.text('INCEPTION').first);
+    await tester.tap(find.text('INCEPTION').first);
     await tester.pumpAndSettle();
     expect(find.text('Reviews'), findsOneWidget);
     expect(find.text('Inception'), findsOneWidget);
+  });
+
+  testWidgets('Scrolling to the bottom and back to the top does not crash', (
+    WidgetTester tester,
+  ) async {
+    setScreenSize(tester, const Size(412, 915));
+    // Ten movies, so Hot Debates goes far off screen at the bottom.
+    final List<Movie> manyMovies = <Movie>[
+      for (int i = 0; i < 10; i++)
+        Movie.fromMap('movie-$i', <String, dynamic>{
+          'title': 'Movie $i',
+          'year': 2000 + i,
+        }),
+    ];
+    await tester.pumpWidget(
+      withProviders(
+        MaterialApp(
+          theme: AppTheme.dark,
+          home: HomeScreen(moviesStream: Stream<List<Movie>>.value(manyMovies)),
+        ),
+        signedInAs: testUser,
+      ),
+    );
+    await tester.pump();
+
+    await tester.fling(homeList, const Offset(0, -5000), 3000);
+    await tester.pumpAndSettle();
+    expect(find.text('HOT DEBATES'), findsNothing);
+
+    await tester.fling(homeList, const Offset(0, 5000), 3000);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('What are we debating today?'), findsOneWidget);
+
+    await scrollTo(tester, find.text('5 Counter Reviews'));
+    expect(find.text('5 Counter Reviews'), findsOneWidget);
   });
 
   // Small, medium and large phones in portrait mode.
@@ -135,25 +234,22 @@ void main() {
   ];
 
   for (final Size size in phoneSizes) {
-    testWidgets(
-      'HomeScreen has no overflow on a ${size.width.toInt()}x'
-      '${size.height.toInt()} screen',
-      (WidgetTester tester) async {
-        setScreenSize(tester, size);
-        await tester.pumpWidget(buildTestApp());
+    testWidgets('HomeScreen has no overflow on a ${size.width.toInt()}x'
+        '${size.height.toInt()} screen', (WidgetTester tester) async {
+      setScreenSize(tester, size);
+      await pumpHome(tester);
 
-        // Scroll the Trending row to its end.
-        await tester.drag(
-          find.byType(TrendingMovieTile).first,
-          const Offset(-1000, 0),
-        );
-        await tester.pumpAndSettle();
+      // Scroll the Trending row to its end.
+      await tester.drag(
+        find.byType(TrendingMovieTile).first,
+        const Offset(-1000, 0),
+      );
+      await tester.pumpAndSettle();
 
-        // Scroll down to the last movie in the list.
-        await scrollTo(tester, find.text('Whiplash'));
-        expect(find.text('Whiplash'), findsOneWidget);
-        expect(tester.takeException(), isNull);
-      },
-    );
+      // Scroll down to the last movie in the list.
+      await scrollTo(tester, find.text('Whiplash'));
+      expect(find.text('Whiplash'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
   }
 }

@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../models/movie.dart';
 import '../models/review.dart';
+import '../providers/auth_provider.dart';
 import '../utils/app_colors.dart';
 import '../utils/app_styles.dart';
 import '../widgets/app_bottom_nav.dart';
@@ -11,13 +13,9 @@ import '../widgets/movie_widgets.dart';
 /// Form for posting a new review: a rating from 1 to 10 and the review text.
 ///
 /// Both fields show their errors under them. After a valid submission a
-/// confirmation dialog is shown, and the screen closes with the new [Review]
-/// so the Movie Detail screen can add it to the list.
+/// confirmation dialog is shown, and the screen closes with the new [Review].
 class WriteReviewScreen extends StatefulWidget {
   const WriteReviewScreen({super.key, required this.movie});
-
-  /// Username for new reviews until real accounts come in Step 3.
-  static const String currentUser = 'you';
 
   static const int minLength = 20;
   static const int maxLength = 500;
@@ -66,13 +64,20 @@ class _WriteReviewScreenState extends State<WriteReviewScreen> {
     setState(() => _triedToSubmit = true);
     if (!_formKey.currentState!.validate()) return;
 
+    final AuthProvider? auth = context.read<AuthProvider?>();
+    final String userId = auth?.currentUid ?? '';
     final Review review = Review(
-      id: DateTime.now().millisecondsSinceEpoch,
-      username: WriteReviewScreen.currentUser,
-      date: DateTime.now(),
+      id: Review.docIdFor(movieId: widget.movie.id, userId: userId),
+      movieId: widget.movie.id,
+      movieTitle: widget.movie.title,
+      userId: userId,
+      username: auth?.currentHandle ?? 'unknown',
       rating: _rating!,
       text: _textController.text.trim(),
+      createdAt: DateTime.now(),
     );
+    // TODO(3.2): save the review with ReviewService before showing the
+    // dialog, and show an error message if saving fails.
 
     await showDialog<void>(
       context: context,
