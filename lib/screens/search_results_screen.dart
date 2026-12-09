@@ -13,7 +13,7 @@ class SearchResultsScreen extends StatefulWidget {
     super.key,
     this.initialQuery = '',
     this.initialSort = MovieSort.popular,
-    this.movies = sampleMovies,
+    required this.movies,
   });
 
   final String initialQuery;

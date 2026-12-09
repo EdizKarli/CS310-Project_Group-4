@@ -5,9 +5,11 @@ import 'package:cinedeb/utils/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'test_data.dart';
+
 void main() {
   // Inception
-  final Movie movie = sampleMovies.first;
+  final Movie movie = testMovies.first;
 
   const String validText = 'A clever movie with great music and visuals.';
 
@@ -19,22 +21,25 @@ void main() {
   Widget buildTestApp() {
     result = null;
     closed = false;
-    return MaterialApp(
-      theme: AppTheme.dark,
-      home: Builder(
-        builder: (BuildContext context) => Scaffold(
-          body: Center(
-            child: ElevatedButton(
-              onPressed: () async {
-                result = await Navigator.push<Review>(
-                  context,
-                  MaterialPageRoute<Review>(
-                    builder: (_) => WriteReviewScreen(movie: movie),
-                  ),
-                );
-                closed = true;
-              },
-              child: const Text('Open'),
+    return withProviders(
+      signedInAs: testUser,
+      MaterialApp(
+        theme: AppTheme.dark,
+        home: Builder(
+          builder: (BuildContext context) => Scaffold(
+            body: Center(
+              child: ElevatedButton(
+                onPressed: () async {
+                  result = await Navigator.push<Review>(
+                    context,
+                    MaterialPageRoute<Review>(
+                      builder: (_) => WriteReviewScreen(movie: movie),
+                    ),
+                  );
+                  closed = true;
+                },
+                child: const Text('Open'),
+              ),
             ),
           ),
         ),
@@ -132,7 +137,12 @@ void main() {
     expect(result, isNotNull);
     expect(result!.rating, 8);
     expect(result!.text, validText);
-    expect(result!.username, WriteReviewScreen.currentUser);
+    // The review belongs to the signed-in user and the reviewed movie.
+    expect(result!.username, 'username02');
+    expect(result!.userId, 'u2');
+    expect(result!.movieId, 'inception');
+    expect(result!.movieTitle, 'Inception');
+    expect(result!.id, 'inception_u2');
   });
 
   testWidgets('Cancel asks before discarding a started review', (
@@ -176,20 +186,17 @@ void main() {
   ];
 
   for (final Size size in phoneSizes) {
-    testWidgets(
-      'WriteReviewScreen has no overflow on a ${size.width.toInt()}x'
-      '${size.height.toInt()} screen',
-      (WidgetTester tester) async {
-        await openScreen(tester, size: size);
+    testWidgets('WriteReviewScreen has no overflow on a ${size.width.toInt()}x'
+        '${size.height.toInt()} screen', (WidgetTester tester) async {
+      await openScreen(tester, size: size);
 
-        // Show the errors too, since they make the form taller.
-        await tapButton(tester, 'Post Review');
-        await tester.ensureVisible(find.text('Cancel'));
-        await tester.pumpAndSettle();
+      // Show the errors too, since they make the form taller.
+      await tapButton(tester, 'Post Review');
+      await tester.ensureVisible(find.text('Cancel'));
+      await tester.pumpAndSettle();
 
-        expect(find.text('Cancel'), findsOneWidget);
-        expect(tester.takeException(), isNull);
-      },
-    );
+      expect(find.text('Cancel'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
   }
 }

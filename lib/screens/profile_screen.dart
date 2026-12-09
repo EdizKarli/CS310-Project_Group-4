@@ -5,8 +5,10 @@ import '../models/app_user.dart';
 import '../models/counter_review.dart';
 import '../models/review.dart';
 import '../providers/auth_provider.dart';
+import '../services/review_service.dart';
 import '../utils/app_colors.dart';
 import '../utils/app_styles.dart';
+import '../widgets/common_widgets.dart';
 import '../widgets/review_widgets.dart';
 import 'login_screen.dart';
 
@@ -21,84 +23,39 @@ class ProfileScreen extends StatefulWidget {
   State<ProfileScreen> createState() => _ProfileScreenState();
 }
 
-// A review together with the movie it was written for.
-class _MyReview {
-  _MyReview({required this.movieTitle, required this.review});
-
-  final String movieTitle;
-  final Review review;
-}
-
-// A counter review together with the movie and whose review it answers.
-class _MyCounter {
-  _MyCounter({
-    required this.movieTitle,
-    required this.originalAuthor,
-    required this.counter,
-  });
-
-  final String movieTitle;
-  final String originalAuthor;
-  final CounterReview counter;
-}
-
 class _ProfileScreenState extends State<ProfileScreen> {
   late int _tab = widget.initialTab;
 
-  // Example data so the screen isn't empty.
-  final List<_MyReview> _myReviews = <_MyReview>[
-    _MyReview(
-      movieTitle: 'Inception',
-      review: Review(
-        id: 101,
-        username: 'cinedeb_user',
-        date: DateTime(2026, 11, 8),
-        rating: 9,
-        text: 'One of the best endings I have ever seen. The idea of dreams '
-            'inside dreams is explained clearly and the music is amazing.',
-        likes: 21,
-        dislikes: 2,
-        counterReviews: sampleCounterReviews(3),
-      ),
-    ),
-    _MyReview(
-      movieTitle: 'Whiplash',
-      review: Review(
-        id: 102,
-        username: 'cinedeb_user',
-        date: DateTime(2026, 10, 30),
-        rating: 7,
-        text: 'Amazing drumming scenes, but the teacher was too harsh for me.',
-        likes: 9,
-        dislikes: 4,
-        counterReviews: sampleCounterReviews(1),
-      ),
-    ),
-  ];
+  // The signed-in user's reviews and counter reviews, loaded from Firestore
+  // by their uid. Created once here (not in build) so the screen keeps a
+  // single listener for each.
+  late final Stream<List<Review>> _reviewsStream;
+  late final Stream<List<CounterReview>> _countersStream;
 
-  final List<_MyCounter> _myCounters = <_MyCounter>[
-    _MyCounter(
-      movieTitle: 'Inception',
-      originalAuthor: 'username02',
-      counter: CounterReview(
-        username: 'cinedeb_user',
-        date: DateTime(2026, 11, 11),
-        text: 'The plot is not confusing if you watch the first half '
-            'carefully. Every rule is explained before it is used.',
-        likes: 6,
-        dislikes: 1,
-      ),
-    ),
-  ];
+  @override
+  void initState() {
+    super.initState();
+    final String? uid = context.read<AuthProvider?>()?.currentUid;
+    final ReviewService service = ReviewService.of(context);
+
+    // Profile is only reachable when signed in; without a user there is
+    // nothing to load.
+    _reviewsStream = uid == null
+        ? Stream<List<Review>>.value(const <Review>[])
+        : service.watchReviewsByUser(uid);
+    _countersStream = uid == null
+        ? Stream<List<CounterReview>>.value(const <CounterReview>[])
+        : service.watchCounterReviewsByUser(uid);
+  }
 
   // Adds up the likes from both reviews and counter reviews.
-  int get _totalLikes {
+  int _totalLikes(List<Review> reviews, List<CounterReview> counters) {
     int total = 0;
-    for (final _MyReview r in _myReviews) {
-      total += r.review.likes;
+    for (final Review r in reviews) {
+      total += r.likes;
     }
-    for (final _MyCounter c in _myCounters) {
-      total += c.counter.likes;
+    for (final CounterReview c in counters) {
+      total += c.likes;
     }
     return total;
   }
@@ -109,16 +66,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
       ..showSnackBar(SnackBar(content: Text(text)));
   }
 
-  // Delete just removes the card and shows a short message.
-  void _deleteReview(_MyReview item) {
-    setState(() => _myReviews.remove(item));
-    _showMessage('Review deleted');
-  }
+  // TODO(3.2): delete with ReviewService, then show "Review deleted".
+  void _deleteReview(Review review) =>
+      _showMessage('Deleting reviews is not available yet.');
 
-  void _deleteCounter(_MyCounter item) {
-    setState(() => _myCounters.remove(item));
-    _showMessage('Counter review deleted');
-  }
+  // TODO(3.2): delete with ReviewService, then show "Counter review deleted".
+  void _deleteCounter(CounterReview counter) =>
+      _showMessage('Deleting counter reviews is not available yet.');
 
   // Asks first, then goes back to Login and clears the screens behind it.
   Future<void> _confirmLogOut() async {
@@ -176,7 +130,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
 
     final String username = currentUser?.handle ?? 'cinedeb_user';
-    final DateTime joinDate = currentUser?.createdAt ?? DateTime(2026, 9, 1);
+    final DateTime? joinDate = currentUser?.createdAt;
 
     return Scaffold(
       appBar: AppBar(
@@ -190,40 +144,24 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(AppSpacing.m),
-        children: <Widget>[
-          _ProfileHeader(username: username, joinDate: joinDate),
-          const SizedBox(height: AppSpacing.m),
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: _StatBox(value: _myReviews.length, label: 'Reviews'),
-              ),
-              const SizedBox(width: AppSpacing.s),
-              Expanded(
-                child: _StatBox(value: _myCounters.length, label: 'Counters'),
-              ),
-              const SizedBox(width: AppSpacing.s),
-              Expanded(
-                child: _StatBox(value: _totalLikes, label: 'Likes'),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.l),
-          // Switch between My Reviews and My Counters.
-          SegmentedButton<int>(
-            segments: const <ButtonSegment<int>>[
-              ButtonSegment<int>(value: 0, label: Text('My Reviews')),
-              ButtonSegment<int>(value: 1, label: Text('My Counters')),
-            ],
-            selected: <int>{_tab},
-            showSelectedIcon: false,
-            onSelectionChanged: (Set<int> s) => setState(() => _tab = s.first),
-          ),
-          const SizedBox(height: AppSpacing.m),
-          if (_tab == 0) ..._buildReviewList() else ..._buildCounterList(),
-        ],
+      body: StreamBuilder<List<Review>>(
+        stream: _reviewsStream,
+        builder: (BuildContext context, AsyncSnapshot<List<Review>> reviews) {
+          return StreamBuilder<List<CounterReview>>(
+            stream: _countersStream,
+            builder: (
+              BuildContext context,
+              AsyncSnapshot<List<CounterReview>> counters,
+            ) {
+              return _buildBody(
+                username: username,
+                joinDate: joinDate,
+                reviews: reviews,
+                counters: counters,
+              );
+            },
+          );
+        },
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: 1,
@@ -242,46 +180,117 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
+  Widget _buildBody({
+    required String username,
+    required DateTime? joinDate,
+    required AsyncSnapshot<List<Review>> reviews,
+    required AsyncSnapshot<List<CounterReview>> counters,
+  }) {
+    final List<Review> myReviews = reviews.data ?? const <Review>[];
+    final List<CounterReview> myCounters =
+        counters.data ?? const <CounterReview>[];
+
+    return ListView(
+      padding: const EdgeInsets.all(AppSpacing.m),
+      children: <Widget>[
+        _ProfileHeader(username: username, joinDate: joinDate),
+        const SizedBox(height: AppSpacing.m),
+        Row(
+          children: <Widget>[
+            Expanded(
+              child: _StatBox(value: myReviews.length, label: 'Reviews'),
+            ),
+            const SizedBox(width: AppSpacing.s),
+            Expanded(
+              child: _StatBox(value: myCounters.length, label: 'Counters'),
+            ),
+            const SizedBox(width: AppSpacing.s),
+            Expanded(
+              child: _StatBox(
+                value: _totalLikes(myReviews, myCounters),
+                label: 'Likes',
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.l),
+        // Switch between My Reviews and My Counters.
+        SegmentedButton<int>(
+          segments: const <ButtonSegment<int>>[
+            ButtonSegment<int>(value: 0, label: Text('My Reviews')),
+            ButtonSegment<int>(value: 1, label: Text('My Counters')),
+          ],
+          selected: <int>{_tab},
+          showSelectedIcon: false,
+          onSelectionChanged: (Set<int> s) => setState(() => _tab = s.first),
+        ),
+        const SizedBox(height: AppSpacing.m),
+        if (_tab == 0)
+          ..._buildReviewList(reviews)
+        else
+          ..._buildCounterList(counters),
+      ],
+    );
+  }
+
   // Cards for the My Reviews tab.
-  List<Widget> _buildReviewList() {
-    if (_myReviews.isEmpty) {
-      return const <Widget>[_EmptyText('You have not written any reviews yet.')];
+  List<Widget> _buildReviewList(AsyncSnapshot<List<Review>> snapshot) {
+    if (snapshot.hasError) {
+      return const <Widget>[DataStatus.error('Could not load your reviews.')];
+    }
+    if (!snapshot.hasData) {
+      return const <Widget>[DataStatus.loading()];
+    }
+    if (snapshot.data!.isEmpty) {
+      return const <Widget>[
+        DataStatus.empty('You have not written any reviews yet.'),
+      ];
     }
     return <Widget>[
-      for (final _MyReview item in _myReviews)
+      for (final Review review in snapshot.data!)
         Padding(
           padding: const EdgeInsets.only(bottom: AppSpacing.m),
           child: _ProfileItemCard(
-            title: item.movieTitle,
-            subtitle: formatDate(item.review.date),
-            text: item.review.text,
-            rating: item.review.rating,
-            likes: item.review.likes,
-            counterCount: item.review.counterCount,
-            onDelete: () => _deleteReview(item),
+            key: ValueKey<String>(review.id),
+            title: review.movieTitle,
+            subtitle: formatDate(review.date),
+            text: review.text,
+            rating: review.rating,
+            likes: review.likes,
+            counterCount: review.counterCount,
+            onDelete: () => _deleteReview(review),
           ),
         ),
     ];
   }
 
   // Cards for the My Counters tab.
-  List<Widget> _buildCounterList() {
-    if (_myCounters.isEmpty) {
+  List<Widget> _buildCounterList(AsyncSnapshot<List<CounterReview>> snapshot) {
+    if (snapshot.hasError) {
       return const <Widget>[
-        _EmptyText('You have not written any counter reviews yet.'),
+        DataStatus.error('Could not load your counter reviews.'),
+      ];
+    }
+    if (!snapshot.hasData) {
+      return const <Widget>[DataStatus.loading()];
+    }
+    if (snapshot.data!.isEmpty) {
+      return const <Widget>[
+        DataStatus.empty('You have not written any counter reviews yet.'),
       ];
     }
     return <Widget>[
-      for (final _MyCounter item in _myCounters)
+      for (final CounterReview counter in snapshot.data!)
         Padding(
           padding: const EdgeInsets.only(bottom: AppSpacing.m),
           child: _ProfileItemCard(
-            title: item.movieTitle,
-            subtitle: 'On ${item.originalAuthor}\'s review · '
-                '${formatDate(item.counter.date)}',
-            text: item.counter.text,
-            likes: item.counter.likes,
-            onDelete: () => _deleteCounter(item),
+            key: ValueKey<String>(counter.id),
+            title: counter.movieTitle,
+            subtitle: 'On ${counter.reviewUsername}\'s review · '
+                '${formatDate(counter.date)}',
+            text: counter.text,
+            likes: counter.likes,
+            onDelete: () => _deleteCounter(counter),
           ),
         ),
     ];
@@ -293,7 +302,9 @@ class _ProfileHeader extends StatelessWidget {
   const _ProfileHeader({required this.username, required this.joinDate});
 
   final String username;
-  final DateTime joinDate;
+
+  /// When the account was created; not shown if unknown.
+  final DateTime? joinDate;
 
   @override
   Widget build(BuildContext context) {
@@ -313,8 +324,10 @@ class _ProfileHeader extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
               Text('@$username', style: AppText.h2),
-              const SizedBox(height: AppSpacing.xs),
-              Text('Joined ${formatDate(joinDate)}', style: AppText.caption),
+              if (joinDate != null) ...<Widget>[
+                const SizedBox(height: AppSpacing.xs),
+                Text('Joined ${formatDate(joinDate!)}', style: AppText.caption),
+              ],
             ],
           ),
         ),
@@ -350,6 +363,7 @@ class _StatBox extends StatelessWidget {
 // Card used in both tabs. Rating and counter count only show for reviews.
 class _ProfileItemCard extends StatelessWidget {
   const _ProfileItemCard({
+    super.key,
     required this.title,
     required this.subtitle,
     required this.text,
@@ -421,25 +435,6 @@ class _ProfileItemCard extends StatelessWidget {
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-// Message shown when a tab has nothing in it.
-class _EmptyText extends StatelessWidget {
-  const _EmptyText(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: AppSpacing.l),
-      child: Text(
-        text,
-        style: AppText.bodySecondary,
-        textAlign: TextAlign.center,
       ),
     );
   }
