@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
-import '../models/counter_review.dart';
 import '../models/review.dart';
+import '../providers/auth_provider.dart';
+import '../services/review_service.dart';
 import '../services/settings_service.dart';
 import '../utils/app_colors.dart';
 import '../utils/app_styles.dart';
+import '../widgets/common_widgets.dart';
 import '../widgets/review_widgets.dart';
 import 'counter_reviews_screen.dart';
 import 'profile_screen.dart';
@@ -12,7 +15,14 @@ import 'profile_screen.dart';
 enum ReviewSort { newest, highestRating, mostLiked }
 
 class ReviewsScreen extends StatefulWidget {
-  const ReviewsScreen({super.key, required this.movieTitle});
+  const ReviewsScreen({
+    super.key,
+    required this.movieId,
+    required this.movieTitle,
+  });
+
+  /// ID of the movie in the `movies` collection, used to load its reviews.
+  final String movieId;
   final String movieTitle;
 
   @override
@@ -20,41 +30,9 @@ class ReviewsScreen extends StatefulWidget {
 }
 
 class _ReviewsScreenState extends State<ReviewsScreen> {
-  final List<Review> _reviews = <Review>[
-    Review(
-      id: 1,
-      username: 'username01',
-      date: DateTime(2026, 11, 12),
-      rating: 8,
-      text: 'The actual review is written here. Only a few lines are shown '
-          'and to see the entire review the user presses the read more '
-          'button. The story is strong and the ending stays with you for '
-          'days after watching it.',
-      likes: 12,
-      dislikes: 3,
-      counterReviews: sampleCounterReviews(5),
-    ),
-    Review(
-      id: 2,
-      username: 'username02',
-      date: DateTime(2026, 11, 10),
-      rating: 4,
-      text: 'Looks great but the plot is too confusing for me.',
-      likes: 8,
-      dislikes: 6,
-      counterReviews: sampleCounterReviews(2),
-    ),
-    Review(
-      id: 3,
-      username: 'username03',
-      date: DateTime(2026, 11, 13),
-      rating: 7,
-      text: 'Good acting and music. The middle part is a bit slow, but it '
-          'is still worth watching on a big screen if you can.',
-      likes: 4,
-      dislikes: 1,
-    ),
-  ];
+  /// All reviews of the movie, loaded from Firestore. Created once here (not
+  /// in build) so the screen keeps a single listener.
+  late final Stream<List<Review>> _reviewsStream;
 
   ReviewSort _sort = ReviewSort.newest;
   final SettingsService _settings = SettingsService();
@@ -62,6 +40,8 @@ class _ReviewsScreenState extends State<ReviewsScreen> {
   @override
   void initState() {
     super.initState();
+    _reviewsStream =
+        ReviewService.of(context).watchReviewsForMovie(widget.movieId);
     _loadSavedSort();
   }
 
@@ -76,8 +56,8 @@ class _ReviewsScreenState extends State<ReviewsScreen> {
     }
   }
 
-  List<Review> get _sortedReviews {
-    final List<Review> list = List<Review>.of(_reviews);
+  List<Review> _sorted(List<Review> reviews) {
+    final List<Review> list = List<Review>.of(reviews);
     switch (_sort) {
       case ReviewSort.newest:
         list.sort((a, b) => b.date.compareTo(a.date));
@@ -89,37 +69,11 @@ class _ReviewsScreenState extends State<ReviewsScreen> {
     return list;
   }
 
-  void _toggleLike(Review r) {
-    setState(() {
-      if (r.isLiked) {
-        r.isLiked = false;
-        r.likes--;
-      } else {
-        r.isLiked = true;
-        r.likes++;
-        if (r.isDisliked) {
-          r.isDisliked = false;
-          r.dislikes--;
-        }
-      }
-    });
-  }
+  // TODO(3.2): save with ReviewService (add or remove the uid in likedBy).
+  void _toggleLike(Review r) => _showMessage('Likes are not saved yet.');
 
-  void _toggleDislike(Review r) {
-    setState(() {
-      if (r.isDisliked) {
-        r.isDisliked = false;
-        r.dislikes--;
-      } else {
-        r.isDisliked = true;
-        r.dislikes++;
-        if (r.isLiked) {
-          r.isLiked = false;
-          r.likes--;
-        }
-      }
-    });
-  }
+  // TODO(3.2): save with ReviewService (add or remove the uid in dislikedBy).
+  void _toggleDislike(Review r) => _showMessage('Dislikes are not saved yet.');
 
   void _showMessage(String text) {
     ScaffoldMessenger.of(context)
@@ -127,15 +81,13 @@ class _ReviewsScreenState extends State<ReviewsScreen> {
       ..showSnackBar(SnackBar(content: Text(text)));
   }
 
-  Future<void> _openCounterReviews(Review r) async {
-    await Navigator.push(
+  void _openCounterReviews(Review r) {
+    Navigator.push(
       context,
       MaterialPageRoute<void>(
         builder: (_) => CounterReviewsScreen(review: r),
       ),
     );
-    if (!mounted) return;
-    setState(() {});
   }
 
   void _openFilterSheet() {
@@ -210,18 +162,10 @@ class _ReviewsScreenState extends State<ReviewsScreen> {
               ElevatedButton(
                 onPressed: () {
                   if (controller.text.trim().isEmpty) return;
-                  setState(() {
-                    r.counterReviews.insert(
-                      0,
-                      CounterReview(
-                        username: 'you',
-                        date: DateTime.now(),
-                        text: controller.text.trim(),
-                      ),
-                    );
-                  });
+                  // TODO(3.2): save a CounterReview with ReviewService, then
+                  // show "Counter review posted".
                   Navigator.pop(sheetContext);
-                  _showMessage('Counter review posted');
+                  _showMessage('Counter reviews are not saved yet.');
                 },
                 child: const Text('Post Counter Review'),
               ),
@@ -234,7 +178,9 @@ class _ReviewsScreenState extends State<ReviewsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final List<Review> reviews = _sortedReviews;
+    final String? uid = context.select<AuthProvider?, String?>(
+      (AuthProvider? auth) => auth?.currentUid,
+    );
 
     return Scaffold(
       appBar: AppBar(
@@ -259,18 +205,38 @@ class _ReviewsScreenState extends State<ReviewsScreen> {
         ],
       ),
 
-      body: ListView.separated(
-        padding: const EdgeInsets.all(AppSpacing.m),
-        itemCount: reviews.length,
-        separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.m),
-        itemBuilder: (BuildContext context, int index) {
-          final Review r = reviews[index];
-          return _ReviewCard(
-            review: r,
-            onLike: () => _toggleLike(r),
-            onDislike: () => _toggleDislike(r),
-            onCounterReviews: () => _openCounterReviews(r),
-            onChallenge: () => _openChallengeSheet(r),
+      body: StreamBuilder<List<Review>>(
+        stream: _reviewsStream,
+        builder: (BuildContext context, AsyncSnapshot<List<Review>> snapshot) {
+          if (snapshot.hasError) {
+            return const DataStatus.error('Could not load reviews.');
+          }
+          if (!snapshot.hasData) {
+            return const DataStatus.loading();
+          }
+          if (snapshot.data!.isEmpty) {
+            return const DataStatus.empty(
+              'No reviews yet. Be the first to write one!',
+            );
+          }
+          final List<Review> reviews = _sorted(snapshot.data!);
+          return ListView.separated(
+            padding: const EdgeInsets.all(AppSpacing.m),
+            itemCount: reviews.length,
+            separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.m),
+            itemBuilder: (BuildContext context, int index) {
+              final Review r = reviews[index];
+              return _ReviewCard(
+                key: ValueKey<String>(r.id),
+                review: r,
+                isLiked: r.isLikedBy(uid),
+                isDisliked: r.isDislikedBy(uid),
+                onLike: () => _toggleLike(r),
+                onDislike: () => _toggleDislike(r),
+                onCounterReviews: () => _openCounterReviews(r),
+                onChallenge: () => _openChallengeSheet(r),
+              );
+            },
           );
         },
       ),
@@ -298,7 +264,10 @@ class _ReviewsScreenState extends State<ReviewsScreen> {
 
 class _ReviewCard extends StatefulWidget {
   const _ReviewCard({
+    super.key,
     required this.review,
+    required this.isLiked,
+    required this.isDisliked,
     required this.onLike,
     required this.onDislike,
     required this.onCounterReviews,
@@ -306,6 +275,8 @@ class _ReviewCard extends StatefulWidget {
   });
 
   final Review review;
+  final bool isLiked;
+  final bool isDisliked;
   final VoidCallback onLike;
   final VoidCallback onDislike;
   final VoidCallback onCounterReviews;
@@ -357,13 +328,13 @@ class _ReviewCardState extends State<_ReviewCard> {
                 PillButton(
                   icon: Icons.thumb_up_alt_outlined,
                   label: 'Like ${r.likes}',
-                  selected: r.isLiked,
+                  selected: widget.isLiked,
                   onTap: widget.onLike,
                 ),
                 PillButton(
                   icon: Icons.thumb_down_alt_outlined,
                   label: 'Dislike ${r.dislikes}',
-                  selected: r.isDisliked,
+                  selected: widget.isDisliked,
                   onTap: widget.onDislike,
                 ),
                 PillButton(
