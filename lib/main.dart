@@ -7,6 +7,7 @@ import 'firebase_options.dart';
 import 'providers/auth_provider.dart';
 import 'screens/home_screen.dart';
 import 'screens/login_screen.dart';
+import 'services/review_service.dart';
 import 'utils/app_theme.dart';
 
 Future<void> main() async {
@@ -26,6 +27,9 @@ class CineDebApp extends StatelessWidget {
       providers: <SingleChildWidget>[
         ChangeNotifierProvider<AuthProvider>(
           create: (_) => AuthProvider(),
+        ),
+        Provider<ReviewService>(
+          create: (_) => ReviewService(),
         ),
       ],
       child: MaterialApp(
