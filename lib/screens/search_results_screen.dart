@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../models/movie.dart';
+import '../providers/movie_provider.dart';
 import '../utils/app_colors.dart';
 import '../utils/app_styles.dart';
 import '../widgets/app_bottom_nav.dart';
@@ -8,17 +10,17 @@ import '../widgets/common_widgets.dart';
 import '../widgets/movie_widgets.dart';
 import 'movie_detail_screen.dart';
 
+/// Movies that match a search, with filters and a sort option. The movies
+/// come from the shared [MovieProvider], so the results stay up to date.
 class SearchResultsScreen extends StatefulWidget {
   const SearchResultsScreen({
     super.key,
     this.initialQuery = '',
     this.initialSort = MovieSort.popular,
-    required this.movies,
   });
 
   final String initialQuery;
   final MovieSort initialSort;
-  final List<Movie> movies;
 
   @override
   State<SearchResultsScreen> createState() => _SearchResultsScreenState();
@@ -48,8 +50,8 @@ class _SearchResultsScreenState extends State<SearchResultsScreen> {
       _rating != RatingFilter.any ||
       _genre != _anyGenre;
 
-  List<Movie> get _results {
-    final List<Movie> matches = widget.movies.where((Movie movie) {
+  List<Movie> _resultsFrom(List<Movie> movies) {
+    final List<Movie> matches = movies.where((Movie movie) {
       return movie.matchesQuery(_query) &&
           _year.matches(movie.year) &&
           movie.rating >= _rating.minRating &&
@@ -114,7 +116,10 @@ class _SearchResultsScreenState extends State<SearchResultsScreen> {
     final String? picked = await showSelectionSheet<String>(
       context: context,
       title: 'Genre',
-      options: <String>[_anyGenre, ...allGenres(widget.movies)],
+      options: <String>[
+        _anyGenre,
+        ...allGenres(context.read<MovieProvider>().movies),
+      ],
       selected: _genre,
       labelOf: (String genre) => genre,
     );
@@ -136,7 +141,9 @@ class _SearchResultsScreenState extends State<SearchResultsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final List<Movie> results = _results;
+    final MovieProvider movieData = context.watch<MovieProvider>();
+    final List<Movie> results = _resultsFrom(movieData.movies);
+    final Widget? status = _moviesStatus(movieData);
 
     return Scaffold(
       appBar: AppBar(
@@ -185,52 +192,65 @@ class _SearchResultsScreenState extends State<SearchResultsScreen> {
             ],
           ),
           const SizedBox(height: AppSpacing.s),
-          // Same height with or without "Clear filters", so the list
-          // does not jump when a filter is turned on.
-          ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 48),
-            child: Row(
-              children: <Widget>[
-                Expanded(
-                  child: Text(
-                    _resultsLabel(results.length),
-                    style: AppText.overline,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                if (_hasActiveFilters)
-                  TextButton(
-                    onPressed: _clearFilters,
-                    child: const Text('Clear filters'),
-                  ),
-              ],
-            ),
-          ),
-          if (results.isEmpty)
-            _NoResults(hasActiveFilters: _hasActiveFilters)
+          if (status != null)
+            status
           else ...<Widget>[
-            for (final Movie movie in results)
-              Padding(
-                padding: const EdgeInsets.only(bottom: AppSpacing.m),
-                child: MovieListCard(
-                  movie: movie,
-                  onTap: () => _openMovie(movie),
-                ),
-              ),
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: AppSpacing.s),
-              child: Text(
-                'END OF RESULTS',
-                style: AppText.overline,
-                textAlign: TextAlign.center,
+            // Same height with or without "Clear filters", so the list
+            // does not jump when a filter is turned on.
+            ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: Row(
+                children: <Widget>[
+                  Expanded(
+                    child: Text(
+                      _resultsLabel(results.length),
+                      style: AppText.overline,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  if (_hasActiveFilters)
+                    TextButton(
+                      onPressed: _clearFilters,
+                      child: const Text('Clear filters'),
+                    ),
+                ],
               ),
             ),
+            if (results.isEmpty)
+              _NoResults(hasActiveFilters: _hasActiveFilters)
+            else ...<Widget>[
+              for (final Movie movie in results)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpacing.m),
+                  child: MovieListCard(
+                    movie: movie,
+                    onTap: () => _openMovie(movie),
+                  ),
+                ),
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: AppSpacing.s),
+                child: Text(
+                  'END OF RESULTS',
+                  style: AppText.overline,
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            ],
           ],
         ],
       ),
       bottomNavigationBar: const AppBottomNav(),
     );
+  }
+
+  // Shown in place of the results while the movies load, when loading
+  // failed, or when there are no movies at all. Null when results can show.
+  Widget? _moviesStatus(MovieProvider movieData) {
+    if (movieData.hasError) return DataStatus.error(movieData.errorMessage!);
+    if (movieData.isLoading) return const DataStatus.loading();
+    if (movieData.isEmpty) return const DataStatus.empty('No movies yet.');
+    return null;
   }
 
   Widget _buildSearchField() {

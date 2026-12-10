@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../models/movie.dart';
 import '../models/review.dart';
-import '../services/movie_service.dart';
+import '../providers/movie_provider.dart';
 import '../services/review_service.dart';
 import '../services/settings_service.dart';
 import '../utils/app_colors.dart';
@@ -19,14 +20,9 @@ import 'reviews_screen.dart';
 import 'search_results_screen.dart';
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({
-    super.key,
-    this.username = 'cinedeb_user',
-    this.moviesStream,
-  });
+  const HomeScreen({super.key, this.username = 'cinedeb_user'});
 
   final String username;
-  final Stream<List<Movie>>? moviesStream;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -35,9 +31,6 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   final TextEditingController _searchController = TextEditingController();
 
-  late final Stream<List<Movie>> _moviesStream =
-      widget.moviesStream ?? MovieService().watchMovies();
-  List<Movie> _movies = <Movie>[];
   MovieSort _sort = MovieSort.popular;
   final SettingsService _settings = SettingsService();
 
@@ -83,7 +76,6 @@ class _HomeScreenState extends State<HomeScreen> {
         builder: (_) => SearchResultsScreen(
           initialQuery: query,
           initialSort: sort,
-          movies: _movies,
         ),
       ),
     );
@@ -137,6 +129,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // The shared movie list. Home rebuilds whenever it changes.
+    final MovieProvider movieData = context.watch<MovieProvider>();
+
     return Scaffold(
       appBar: AppBar(
         automaticallyImplyLeading: false,
@@ -148,101 +143,100 @@ class _HomeScreenState extends State<HomeScreen> {
         builder: (
           BuildContext context,
           AsyncSnapshot<List<Review>> debatesSnapshot,
-        ) => _buildBody(debatesSnapshot),
+        ) => _buildBody(debatesSnapshot, movieData),
       ),
       bottomNavigationBar: const AppBottomNav(),
     );
   }
 
-  Widget _buildBody(AsyncSnapshot<List<Review>> debatesSnapshot) {
-    return StreamBuilder<List<Movie>>(
-      stream: _moviesStream,
-      builder: (BuildContext context, AsyncSnapshot<List<Movie>> snapshot) {
-        _movies = snapshot.data ?? <Movie>[];
-        final Widget? moviesStatus = _moviesStatus(snapshot);
-        final List<Movie> trending = trendingMovies(_movies);
-        final List<Movie> allMovies = sortMovies(_movies, _sort);
+  Widget _buildBody(
+    AsyncSnapshot<List<Review>> debatesSnapshot,
+    MovieProvider movieData,
+  ) {
+    final Widget? moviesStatus = _moviesStatus(movieData);
+    final List<Movie> trending = trendingMovies(movieData.movies);
+    final List<Movie> allMovies = sortMovies(movieData.movies, _sort);
 
-        return ListView(
-          padding: const EdgeInsets.only(
-            top: AppSpacing.s,
-            bottom: AppSpacing.m,
+    return ListView(
+      padding: const EdgeInsets.only(
+        top: AppSpacing.s,
+        bottom: AppSpacing.m,
+      ),
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      children: <Widget>[
+        Padding(padding: AppSpacing.screen, child: _buildGreeting()),
+        const SizedBox(height: AppSpacing.m),
+        Padding(padding: AppSpacing.screen, child: _buildSearchBar()),
+        const SizedBox(height: AppSpacing.m),
+        Padding(padding: AppSpacing.screen, child: _buildQuickAccess()),
+        const SizedBox(height: AppSpacing.l),
+
+        // Trending Now
+        Padding(
+          padding: AppSpacing.screen,
+          child: SectionHeader(
+            title: 'Trending Now',
+            action: SeeAllButton(
+              onPressed: () => _openSearch(sort: MovieSort.popular),
+            ),
           ),
-          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          children: <Widget>[
-            Padding(padding: AppSpacing.screen, child: _buildGreeting()),
-            const SizedBox(height: AppSpacing.m),
-            Padding(padding: AppSpacing.screen, child: _buildSearchBar()),
-            const SizedBox(height: AppSpacing.m),
-            Padding(padding: AppSpacing.screen, child: _buildQuickAccess()),
-            const SizedBox(height: AppSpacing.l),
+        ),
+        const SizedBox(height: AppSpacing.s),
+        moviesStatus ?? _buildTrendingRow(trending),
+        const SizedBox(height: AppSpacing.l),
 
-            // Trending Now
-            Padding(
-              padding: AppSpacing.screen,
-              child: SectionHeader(
-                title: 'Trending Now',
-                action: SeeAllButton(
-                  onPressed: () => _openSearch(sort: MovieSort.popular),
-                ),
-              ),
-            ),
-            const SizedBox(height: AppSpacing.s),
-            moviesStatus ?? _buildTrendingRow(trending),
-            const SizedBox(height: AppSpacing.l),
+        // Hot Debates
+        const Padding(
+          padding: AppSpacing.screen,
+          child: SectionHeader(title: 'Hot Debates'),
+        ),
+        const SizedBox(height: AppSpacing.s),
+        _buildHotDebates(debatesSnapshot),
+        const SizedBox(height: AppSpacing.s),
 
-            // Hot Debates
-            const Padding(
-              padding: AppSpacing.screen,
-              child: SectionHeader(title: 'Hot Debates'),
+        // All Movies
+        Padding(
+          padding: AppSpacing.screen,
+          child: SectionHeader(
+            title: 'All Movies',
+            action: TextButton.icon(
+              onPressed: _openSortSheet,
+              icon: const Icon(Icons.sort, size: 18),
+              label: Text('Sort: ${_sort.label}'),
             ),
-            const SizedBox(height: AppSpacing.s),
-            _buildHotDebates(debatesSnapshot),
-            const SizedBox(height: AppSpacing.s),
-
-            // All Movies
-            Padding(
-              padding: AppSpacing.screen,
-              child: SectionHeader(
-                title: 'All Movies',
-                action: TextButton.icon(
-                  onPressed: _openSortSheet,
-                  icon: const Icon(Icons.sort, size: 18),
-                  label: Text('Sort: ${_sort.label}'),
-                ),
-              ),
+          ),
+        ),
+        const SizedBox(height: AppSpacing.s),
+        for (final Movie movie in allMovies)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.m,
+              0,
+              AppSpacing.m,
+              AppSpacing.m,
             ),
-            const SizedBox(height: AppSpacing.s),
-            for (final Movie movie in allMovies)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.m,
-                  0,
-                  AppSpacing.m,
-                  AppSpacing.m,
-                ),
-                child: MovieListCard(
-                  movie: movie,
-                  onTap: () => _openMovie(movie),
-                ),
-              ),
-          ],
-        );
-      },
+            child: MovieListCard(
+              movie: movie,
+              onTap: () => _openMovie(movie),
+            ),
+          ),
+      ],
     );
   }
 
-  Widget? _moviesStatus(AsyncSnapshot<List<Movie>> snapshot) {
-    if (snapshot.hasError) {
-      return _statusText('Could not load movies. Please try again later.');
+  // A message in place of the movies while they load, when loading failed or
+  // when there are none. Null when the movies can be shown.
+  Widget? _moviesStatus(MovieProvider movieData) {
+    if (movieData.hasError) {
+      return _statusText(movieData.errorMessage!);
     }
-    if (!snapshot.hasData) {
+    if (movieData.isLoading) {
       return const Padding(
         padding: EdgeInsets.all(AppSpacing.l),
         child: Center(child: CircularProgressIndicator()),
       );
     }
-    if (_movies.isEmpty) {
+    if (movieData.isEmpty) {
       return _statusText('No movies yet.');
     }
     return null;
