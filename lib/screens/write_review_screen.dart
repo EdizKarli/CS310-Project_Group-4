@@ -4,23 +4,29 @@ import 'package:provider/provider.dart';
 import '../models/movie.dart';
 import '../models/review.dart';
 import '../providers/auth_provider.dart';
+import '../services/review_service.dart';
 import '../utils/app_colors.dart';
 import '../utils/app_styles.dart';
 import '../widgets/app_bottom_nav.dart';
 import '../widgets/auth_components.dart';
 import '../widgets/movie_widgets.dart';
 
-/// Form for posting a new review: a rating from 1 to 10 and the review text.
+/// Form for posting a new review, or editing your own one: a rating from 1 to
+/// 10 and the review text.
 ///
 /// Both fields show their errors under them. After a valid submission a
 /// confirmation dialog is shown, and the screen closes with the new [Review].
 class WriteReviewScreen extends StatefulWidget {
-  const WriteReviewScreen({super.key, required this.movie});
+  const WriteReviewScreen({
+    super.key,
+    required this.movie,
+    this.existingReview,
+  });
 
-  static const int minLength = 20;
   static const int maxLength = 500;
 
   final Movie movie;
+  final Review? existingReview;
 
   @override
   State<WriteReviewScreen> createState() => _WriteReviewScreenState();
@@ -28,15 +34,31 @@ class WriteReviewScreen extends StatefulWidget {
 
 class _WriteReviewScreenState extends State<WriteReviewScreen> {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
-  final TextEditingController _textController = TextEditingController();
+  late final TextEditingController _textController = TextEditingController(
+    text: widget.existingReview?.text ?? '',
+  );
 
-  int? _rating;
+  late int? _rating = widget.existingReview?.rating;
+  bool _saving = false;
 
   /// Errors are only shown after the first tap on "Post Review".
   bool _triedToSubmit = false;
 
-  bool get _hasChanges =>
-      _rating != null || _textController.text.trim().isNotEmpty;
+  bool get _isEditing => widget.existingReview != null;
+
+  bool get _hasChanges {
+    final Review? old = widget.existingReview;
+    if (old == null) {
+      return _rating != null || _textController.text.trim().isNotEmpty;
+    }
+    return _rating != old.rating || _textController.text.trim() != old.text;
+  }
+
+  void _showMessage(String text) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(text)));
+  }
 
   @override
   void dispose() {
@@ -52,32 +74,51 @@ class _WriteReviewScreenState extends State<WriteReviewScreen> {
   String? _validateText(String? value) {
     final String text = value?.trim() ?? '';
     if (text.isEmpty) return 'Please write your review.';
-    if (text.length < WriteReviewScreen.minLength) {
-      return 'Review must be at least ${WriteReviewScreen.minLength} '
-          'characters (${text.length}/${WriteReviewScreen.minLength}).';
-    }
     return null;
   }
 
   Future<void> _submit() async {
+    if (_saving) return;
     FocusScope.of(context).unfocus();
     setState(() => _triedToSubmit = true);
     if (!_formKey.currentState!.validate()) return;
 
     final AuthProvider? auth = context.read<AuthProvider?>();
-    final String userId = auth?.currentUid ?? '';
-    final Review review = Review(
-      id: Review.docIdFor(movieId: widget.movie.id, userId: userId),
-      movieId: widget.movie.id,
-      movieTitle: widget.movie.title,
-      userId: userId,
-      username: auth?.currentHandle ?? 'unknown',
-      rating: _rating!,
-      text: _textController.text.trim(),
-      createdAt: DateTime.now(),
-    );
-    // TODO(3.2): save the review with ReviewService before showing the
-    // dialog, and show an error message if saving fails.
+    final String? userId = auth?.currentUid;
+    if (userId == null) {
+      _showMessage('Please log in to write a review.');
+      return;
+    }
+
+    final Review? old = widget.existingReview;
+    final Review review = old == null
+        ? Review(
+            id: Review.docIdFor(movieId: widget.movie.id, userId: userId),
+            movieId: widget.movie.id,
+            movieTitle: widget.movie.title,
+            userId: userId,
+            username: auth?.currentHandle ?? 'unknown',
+            rating: _rating!,
+            text: _textController.text.trim(),
+            createdAt: DateTime.now(),
+          )
+        : old.copyWith(
+            rating: _rating,
+            text: _textController.text.trim(),
+            updatedAt: DateTime.now(),
+          );
+
+    setState(() => _saving = true);
+    try {
+      await ReviewService.of(context).saveReview(review);
+    } on ReviewServiceException catch (e) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      _showMessage(e.message);
+      return;
+    }
+    if (!mounted) return;
+    setState(() => _saving = false);
 
     await showDialog<void>(
       context: context,
@@ -88,10 +129,12 @@ class _WriteReviewScreenState extends State<WriteReviewScreen> {
           color: AppColors.red,
           size: 40,
         ),
-        title: const Text('Review Posted!'),
+        title: Text(old == null ? 'Review Posted!' : 'Review Updated!'),
         content: Text(
-          'Your ${review.rating}/10 review for ${widget.movie.title} '
-          'has been posted.',
+          old == null
+              ? 'Your ${review.rating}/10 review for ${widget.movie.title} '
+                  'has been posted.'
+              : 'Your review for ${widget.movie.title} has been updated.',
           textAlign: TextAlign.center,
         ),
         actions: <Widget>[
@@ -103,7 +146,6 @@ class _WriteReviewScreenState extends State<WriteReviewScreen> {
       ),
     );
 
-    // Go back to Movie Detail with the new review.
     if (!mounted) return;
     Navigator.pop(context, review);
   }
@@ -151,7 +193,10 @@ class _WriteReviewScreenState extends State<WriteReviewScreen> {
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            const Text('Write a Review', style: AppText.title),
+            Text(
+              _isEditing ? 'Edit Your Review' : 'Write a Review',
+              style: AppText.title,
+            ),
             Text(
               movie.title,
               style: AppText.caption,
@@ -182,6 +227,7 @@ class _WriteReviewScreenState extends State<WriteReviewScreen> {
             ),
             const SizedBox(height: AppSpacing.s),
             FormField<int>(
+              initialValue: widget.existingReview?.rating,
               validator: _validateRating,
               builder: (FormFieldState<int> field) {
                 return Column(
@@ -231,8 +277,6 @@ class _WriteReviewScreenState extends State<WriteReviewScreen> {
               style: AppText.body,
               decoration: const InputDecoration(
                 hintText: 'Share your thoughts about the movie...',
-                helperText:
-                    'At least ${WriteReviewScreen.minLength} characters.',
                 alignLabelWithHint: true,
               ),
               onChanged: (_) => setState(() {}),
@@ -241,15 +285,24 @@ class _WriteReviewScreenState extends State<WriteReviewScreen> {
             const SizedBox(height: AppSpacing.l),
 
             ElevatedButton(
-              onPressed: _submit,
-              child: const Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: <Widget>[
-                  Text('Post Review'),
-                  SizedBox(width: AppSpacing.s),
-                  Icon(Icons.arrow_forward_rounded, size: 18),
-                ],
-              ),
+              onPressed: _saving ? null : _submit,
+              child: _saving
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: AppColors.white,
+                      ),
+                    )
+                  : Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: <Widget>[
+                        Text(_isEditing ? 'Save Changes' : 'Post Review'),
+                        const SizedBox(width: AppSpacing.s),
+                        const Icon(Icons.arrow_forward_rounded, size: 18),
+                      ],
+                    ),
             ),
             const SizedBox(height: AppSpacing.s),
             OutlinedButton(
