@@ -1,11 +1,16 @@
 // Shared test data and fakes. The data is written as raw maps and turned into model objects with
 // `fromMap`, so the tests also go through the JSON parsing code.
 
+import 'dart:async';
+
 import 'package:cinedeb/models/app_user.dart';
 import 'package:cinedeb/models/counter_review.dart';
 import 'package:cinedeb/models/movie.dart';
 import 'package:cinedeb/models/review.dart';
 import 'package:cinedeb/providers/auth_provider.dart';
+import 'package:cinedeb/providers/movie_provider.dart';
+import 'package:cinedeb/providers/user_reviews_provider.dart';
+import 'package:cinedeb/services/movie_service.dart';
 import 'package:cinedeb/services/review_service.dart';
 import 'package:flutter/widgets.dart';
 import 'package:provider/provider.dart';
@@ -112,6 +117,34 @@ final List<CounterReview> testCounterReviews = <CounterReview>[
   }),
 ];
 
+/// Returns a fixed movie list instead of reading Firestore. With [fail] set
+/// the stream sends an error, and with [neverLoads] it never sends anything,
+/// to test the error and loading states.
+class FakeMovieService extends MovieService {
+  FakeMovieService({
+    List<Movie>? movies,
+    this.fail = false,
+    this.neverLoads = false,
+  }) : movies = movies ?? testMovies;
+
+  final List<Movie> movies;
+  bool fail;
+  final bool neverLoads;
+
+  /// How many times the movies were requested.
+  int watchCount = 0;
+
+  @override
+  Stream<List<Movie>> watchMovies() {
+    watchCount++;
+    if (neverLoads) return StreamController<List<Movie>>().stream;
+    if (fail) {
+      return Stream<List<Movie>>.error(Exception('Firestore is offline'));
+    }
+    return Stream<List<Movie>>.value(List<Movie>.of(movies));
+  }
+}
+
 /// Returns fixed lists instead of reading Firestore. With [fail] set, every
 /// stream sends an error, to test the error messages.
 class FakeReviewService extends ReviewService {
@@ -184,16 +217,28 @@ final AppUser testUser = AppUser(
 );
 
 /// Puts the providers the screens need above [child].
+///
+/// The movie and user-review providers start loading here, before the first
+/// frame, so the screens already have the fake data when they are built.
 Widget withProviders(
   Widget child, {
   ReviewService? reviewService,
+  MovieService? movieService,
   AppUser? signedInAs,
 }) {
+  final ReviewService reviews = reviewService ?? FakeReviewService();
+  final MovieProvider movies = MovieProvider(
+    movieService: movieService ?? FakeMovieService(),
+  )..updateUser(signedInAs?.uid ?? 'test-user');
+  final UserReviewsProvider userReviews = UserReviewsProvider(
+    reviewService: reviews,
+  )..updateUser(signedInAs?.uid);
+
   return MultiProvider(
     providers: <SingleChildWidget>[
-      Provider<ReviewService>.value(
-        value: reviewService ?? FakeReviewService(),
-      ),
+      Provider<ReviewService>.value(value: reviews),
+      ChangeNotifierProvider<MovieProvider>.value(value: movies),
+      ChangeNotifierProvider<UserReviewsProvider>.value(value: userReviews),
       if (signedInAs != null)
         ChangeNotifierProvider<AuthProvider>.value(
           value: FakeAuthProvider(signedInAs),
