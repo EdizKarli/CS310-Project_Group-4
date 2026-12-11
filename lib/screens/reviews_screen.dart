@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../models/counter_review.dart';
 import '../models/review.dart';
 import '../providers/auth_provider.dart';
 import '../services/review_service.dart';
@@ -69,11 +70,55 @@ class _ReviewsScreenState extends State<ReviewsScreen> {
     return list;
   }
 
-  // TODO(3.2): save with ReviewService (add or remove the uid in likedBy).
-  void _toggleLike(Review r) => _showMessage('Likes are not saved yet.');
+  Future<void> _write(
+    Future<void> Function(ReviewService service) action, {
+    String? success,
+  }) async {
+    try {
+      await action(ReviewService.of(context));
+      if (success != null && mounted) _showMessage(success);
+    } on ReviewServiceException catch (e) {
+      if (mounted) _showMessage(e.message);
+    }
+  }
 
-  // TODO(3.2): save with ReviewService (add or remove the uid in dislikedBy).
-  void _toggleDislike(Review r) => _showMessage('Dislikes are not saved yet.');
+  String? _signedInUid() {
+    final String? uid = context.read<AuthProvider?>()?.currentUid;
+    if (uid == null) _showMessage('Please log in first.');
+    return uid;
+  }
+
+  void _toggleLike(Review r) {
+    final String? uid = _signedInUid();
+    if (uid == null) return;
+    _write((ReviewService service) => service.toggleReviewLike(r, uid));
+  }
+
+  void _toggleDislike(Review r) {
+    final String? uid = _signedInUid();
+    if (uid == null) return;
+    _write((ReviewService service) => service.toggleReviewDislike(r, uid));
+  }
+
+  Future<void> _postCounter(Review review, String text) async {
+    final String? uid = _signedInUid();
+    if (uid == null) return;
+    final CounterReview counter = CounterReview(
+      id: '',
+      reviewId: review.id,
+      movieId: review.movieId,
+      movieTitle: review.movieTitle,
+      reviewUsername: review.username,
+      userId: uid,
+      username: context.read<AuthProvider?>()?.currentHandle ?? 'unknown',
+      text: text,
+      createdAt: DateTime.now(),
+    );
+    await _write(
+      (ReviewService service) => service.addCounterReview(counter),
+      success: 'Counter review posted',
+    );
+  }
 
   void _showMessage(String text) {
     ScaffoldMessenger.of(context)
@@ -161,11 +206,10 @@ class _ReviewsScreenState extends State<ReviewsScreen> {
               const SizedBox(height: AppSpacing.m),
               ElevatedButton(
                 onPressed: () {
-                  if (controller.text.trim().isEmpty) return;
-                  // TODO(3.2): save a CounterReview with ReviewService, then
-                  // show "Counter review posted".
+                  final String text = controller.text.trim();
+                  if (text.isEmpty) return;
                   Navigator.pop(sheetContext);
-                  _showMessage('Counter reviews are not saved yet.');
+                  _postCounter(r, text);
                 },
                 child: const Text('Post Counter Review'),
               ),
