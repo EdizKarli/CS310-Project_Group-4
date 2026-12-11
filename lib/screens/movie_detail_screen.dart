@@ -5,6 +5,7 @@ import '../models/counter_review.dart';
 import '../models/movie.dart';
 import '../models/review.dart';
 import '../providers/auth_provider.dart';
+import '../providers/movie_provider.dart';
 import '../services/review_service.dart';
 import '../utils/app_colors.dart';
 import '../utils/app_styles.dart';
@@ -230,18 +231,28 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
     final String? uid = context.select<AuthProvider?, String?>(
       (AuthProvider? auth) => auth?.currentUid,
     );
+    // The newest version of this movie from the shared movie list, so a
+    // change made elsewhere (e.g. its summary or poster) shows up here too.
+    final Movie latest = context.select<MovieProvider?, Movie?>(
+          (MovieProvider? movies) => movies?.movieById(widget.movie.id),
+        ) ??
+        widget.movie;
 
     return StreamBuilder<List<Review>>(
       stream: _reviewsStream,
       builder: (BuildContext context, AsyncSnapshot<List<Review>> snapshot) {
-        return _buildPage(snapshot, uid);
+        return _buildPage(snapshot, uid, latest);
       },
     );
   }
 
-  Widget _buildPage(AsyncSnapshot<List<Review>> snapshot, String? uid) {
+  Widget _buildPage(
+    AsyncSnapshot<List<Review>> snapshot,
+    String? uid,
+    Movie latest,
+  ) {
     final List<Review>? reviews = snapshot.hasError ? null : snapshot.data;
-    final Movie movie = _withLiveCounts(widget.movie, reviews);
+    final Movie movie = _withLiveCounts(latest, reviews);
     final Review? ownReview = _ownReview(reviews, uid);
 
     return Scaffold(

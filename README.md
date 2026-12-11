@@ -24,18 +24,18 @@ CineDeb is our CS310 term project. It is built in steps, and each step builds on
 | Step 1 – Proposal | The app idea, target users and core features |
 | Step 2.1 – Wireframes | A wireframe for every core screen, showing the layout and how users move between screens |
 | Step 2.2 – Flutter UI | The approved screens built in Flutter with working navigation |
-| Step 3 – Firebase | Real authentication and data using Firebase |
+| Step 3 – Data and core features | Firebase authentication, data from Firestore, working reviews and shared app state |
 
-### Step 2.2 – Flutter UI
+### Step 3 – Data and core features
 
-In this step we turn the wireframes into a working Flutter interface:
+In this step the Step 2 interface becomes a working app:
 
-- Build the approved screens with working navigation. Placeholder data is used for now; Firebase comes in Step 3.
-- Login and Sign Up are UI only – there is no real authentication yet.
-- Keep the design consistent by using shared files for colors, text styles and spacing, and reusable widgets.
-- Screens must work on small and large phones in portrait mode without overflow errors.
-- Include local and network images, a custom font, and a list of model objects shown in `Card` widgets with a working remove action.
-- Include a form with at least two fields, inline validation errors and a confirmation dialog after a valid submission.
+- **Firebase Authentication** with email and password: sign up, log in, password reset and log out. A signed-in user stays signed in after the app is reopened.
+- **Cloud Firestore** is the data source. Movies, reviews and counter-reviews are loaded through the classes in `lib/services/` and turned into model objects (`lib/models/`). No placeholder data is left in the screens.
+- **Reviews work end to end**: write, edit and delete your own review, like or dislike reviews, and challenge a review with a counter-review. Everything is saved in Firestore and linked to the user's ID.
+- **Shared Preferences** remembers the chosen sort order on Home and on the Reviews screen.
+- **Provider** manages the shared state (signed-in user, movie list, the user's own reviews), so a change on one screen shows up on the others right away.
+- Every screen that loads data shows a loading indicator, a message when there is no data and an error message when loading fails.
 
 ## About the App
 
@@ -123,15 +123,30 @@ flutter doctor
    flutter run
    ```
 
-> The project is set up for **Android** and was tested on an Android emulator.
+> The project is set up for **Android** and was tested on an Android emulator. iOS is not configured for Firebase, so please use Android.
+
+### Firebase setup
+
+The app is already connected to our Firebase project, so **no extra setup is needed**: `android/app/google-services.json` and `lib/firebase_options.dart` are in the repository, and `flutter pub get` installs the Firebase packages. The emulator needs an internet connection.
+
+The app uses Firebase Authentication (email and password) and these Cloud Firestore collections:
+
+| Collection | What it stores |
+|------------|----------------|
+| `users` | One profile per user (`users/{uid}`): user handle, email and join date |
+| `movies` | The movies with title, year, genres, poster URL, summary and the review / rating / debate counts |
+| `reviews` | One review per user per movie (ID `movieId_uid`): rating, text, likes and dislikes |
+| `counterReviews` | Counter-reviews, linked to the review they challenge and to their author's ID |
+
+The movies were added to Firestore by us. To fill an empty Firebase project with the same movies, run `flutter run -t lib/seed_movies.dart` once.
 
 ### Logging in
 
-Authentication is added in Step 3, so for now **any non-empty handle and password** logs you in. On Sign Up, the email has to look like an email and the password needs at least 6 characters.
+Create an account on **Sign Up** with an email, a user handle and a password (at least 6 characters), or log in with the test account given in our submission PDF. Wrong passwords, emails that are already in use and weak passwords show an error message. You stay logged in after closing the app; **Log Out** is on the Profile screen.
 
 ## Testing
 
-Widget tests are in the `test/` folder. They check layout, navigation and form validation.
+Widget and unit tests are in the `test/` folder. They check layout, navigation, form validation, model parsing and the providers. The tests use fake services, so they do not need Firebase.
 
 ```bash
 flutter test      # run all tests
@@ -151,9 +166,11 @@ flutter analyze   # check the code for problems
 
 ```
 lib/
-├── main.dart     # App entry point – applies the theme and opens the Login screen
-├── models/       # Data classes (Movie, Review, CounterReview) and placeholder data
+├── main.dart     # App entry point – starts Firebase, creates the providers and opens Login or Home
+├── models/       # Data classes (Movie, Review, CounterReview, AppUser) with fromMap/toMap
+├── providers/    # Shared app state with Provider (auth, movies, the user's own reviews)
 ├── screens/      # One file per screen, e.g. home_screen.dart
+├── services/     # Firestore and Firebase Auth access (no widget talks to Firebase directly)
 ├── utils/        # Shared design files: app_colors.dart, app_styles.dart, app_theme.dart
 └── widgets/      # Reusable widgets: movie cards, review buttons, chips, bottom navigation
 test/             # Widget tests
@@ -164,6 +181,22 @@ test/             # Widget tests
 - **Shared styles only:** colors come from `AppColors`, text styles from `AppText`, and spacing and corner radius from `AppSpacing` and `AppRadius`, so every screen looks the same.
 - **Dark theme with a red accent**, defined once in `AppTheme.dark`.
 - **Reusable widgets** live in `lib/widgets/` instead of copying UI code between screens.
+
+### State management
+
+Shared app state is managed with **Provider**. All providers are created once in `main.dart`, above `MaterialApp`, so every screen reads the same objects:
+
+| Provider | Holds | Used by |
+|----------|-------|---------|
+| `AuthProvider` | The signed-in user, login / sign-up / logout and their errors | AuthGate, Login, Sign Up, Forgot Password, Profile |
+| `MovieProvider` | The movie list from Firestore, with loading and error state | Home, Search Results, Movie Detail |
+| `UserReviewsProvider` | The signed-in user's own reviews and counter-reviews, and their like total | Profile |
+| `ReviewService` | Firestore access for reviews and counter-reviews | Movie Detail, Reviews, Counter Reviews, Home (Hot Debates) |
+
+- `MovieProvider` and `UserReviewsProvider` are `ChangeNotifierProxyProvider`s that depend on `AuthProvider`. When the user logs in they start listening to Firestore; on logout their lists are cleared, so the next user never sees the previous user's data.
+- The lists listen to Firestore snapshots, so a change made on one screen (for example a new review) shows up on every other screen right away, without a manual refresh.
+- Every screen that loads data shows a spinner while loading, a message when there is no data and an error message when loading fails.
+- `setState` is only used for state that belongs to one screen, such as the selected tab, a filter or a form field.
 
 ### How we work
 

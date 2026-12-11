@@ -18,11 +18,16 @@ void main() {
   Review? result;
   bool closed = false;
 
-  Widget buildTestApp() {
+  // The fake service the screen saves to; it records every write.
+  late FakeReviewService service;
+
+  Widget buildTestApp({Review? editing}) {
     result = null;
     closed = false;
+    service = FakeReviewService();
     return withProviders(
       signedInAs: testUser,
+      reviewService: service,
       MaterialApp(
         theme: AppTheme.dark,
         home: Builder(
@@ -33,7 +38,10 @@ void main() {
                   result = await Navigator.push<Review>(
                     context,
                     MaterialPageRoute<Review>(
-                      builder: (_) => WriteReviewScreen(movie: movie),
+                      builder: (_) => WriteReviewScreen(
+                        movie: movie,
+                        existingReview: editing,
+                      ),
                     ),
                   );
                   closed = true;
@@ -53,9 +61,13 @@ void main() {
     addTearDown(tester.view.reset);
   }
 
-  Future<void> openScreen(WidgetTester tester, {Size? size}) async {
+  Future<void> openScreen(
+    WidgetTester tester, {
+    Size? size,
+    Review? editing,
+  }) async {
     setScreenSize(tester, size ?? const Size(412, 915));
-    await tester.pumpWidget(buildTestApp());
+    await tester.pumpWidget(buildTestApp(editing: editing));
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
   }
@@ -105,13 +117,10 @@ void main() {
     expect(find.text('Please select a rating from 1 to 10.'), findsNothing);
     expect(find.text('Selected: 7/10 · Good'), findsOneWidget);
 
-    await tester.enterText(find.byType(TextFormField), 'Too short');
-    await tester.pump();
-    expect(find.textContaining('at least 20 characters'), findsOneWidget);
-
+    // The old error fades out, so wait for the animation to finish.
     await tester.enterText(find.byType(TextFormField), validText);
-    await tester.pump();
-    expect(find.textContaining('at least 20 characters'), findsNothing);
+    await tester.pumpAndSettle();
+    expect(find.text('Please write your review.'), findsNothing);
   });
 
   testWidgets('Valid form shows the dialog and returns the new review', (
@@ -143,6 +152,53 @@ void main() {
     expect(result!.movieId, 'inception');
     expect(result!.movieTitle, 'Inception');
     expect(result!.id, 'inception_u2');
+    // It was saved before the dialog was shown.
+    expect(service.writes, <String>['save inception_u2']);
+  });
+
+  testWidgets('Shows an error and stays open when saving fails', (
+    WidgetTester tester,
+  ) async {
+    await openScreen(tester);
+    service.failWrites = true;
+
+    await tester.tap(find.text('8'));
+    await tester.enterText(find.byType(TextFormField), validText);
+    await tapButton(tester, 'Post Review');
+
+    expect(find.text('Could not save. Please try again.'), findsOneWidget);
+    expect(find.text('Review Posted!'), findsNothing);
+    expect(find.byType(WriteReviewScreen), findsOneWidget);
+    expect(closed, isFalse);
+  });
+
+  testWidgets('Editing opens the form filled in and saves the changes', (
+    WidgetTester tester,
+  ) async {
+    // username02's review of Inception: 4/10.
+    final Review own = testReviews[1];
+    await openScreen(tester, editing: own);
+
+    expect(find.text('Edit Your Review'), findsOneWidget);
+    expect(find.text('Selected: 4/10 · Bad'), findsOneWidget);
+    expect(find.text(own.text), findsOneWidget);
+    expect(find.text('Save Changes'), findsOneWidget);
+
+    await tester.tap(find.text('9'));
+    await tapButton(tester, 'Save Changes');
+
+    expect(find.text('Review Updated!'), findsOneWidget);
+    expect(
+      find.text('Your review for Inception has been updated.'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+
+    expect(result!.id, 'inception_u2');
+    expect(result!.rating, 9);
+    expect(result!.text, own.text);
+    expect(service.writes, <String>['save inception_u2']);
   });
 
   testWidgets('Cancel asks before discarding a started review', (

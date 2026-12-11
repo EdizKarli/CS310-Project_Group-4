@@ -6,6 +6,7 @@ import '../models/counter_review.dart';
 import '../models/movie.dart';
 import '../models/review.dart';
 import '../providers/auth_provider.dart';
+import '../providers/user_reviews_provider.dart';
 import '../services/movie_service.dart';
 import '../services/review_service.dart';
 import '../utils/app_colors.dart';
@@ -29,40 +30,6 @@ class ProfileScreen extends StatefulWidget {
 
 class _ProfileScreenState extends State<ProfileScreen> {
   late int _tab = widget.initialTab;
-
-  // The signed-in user's reviews and counter reviews, loaded from Firestore
-  // by their uid. Created once here (not in build) so the screen keeps a
-  // single listener for each.
-  late final Stream<List<Review>> _reviewsStream;
-  late final Stream<List<CounterReview>> _countersStream;
-
-  @override
-  void initState() {
-    super.initState();
-    final String? uid = context.read<AuthProvider?>()?.currentUid;
-    final ReviewService service = ReviewService.of(context);
-
-    // Profile is only reachable when signed in; without a user there is
-    // nothing to load.
-    _reviewsStream = uid == null
-        ? Stream<List<Review>>.value(const <Review>[])
-        : service.watchReviewsByUser(uid);
-    _countersStream = uid == null
-        ? Stream<List<CounterReview>>.value(const <CounterReview>[])
-        : service.watchCounterReviewsByUser(uid);
-  }
-
-  // Adds up the likes from both reviews and counter reviews.
-  int _totalLikes(List<Review> reviews, List<CounterReview> counters) {
-    int total = 0;
-    for (final Review r in reviews) {
-      total += r.likes;
-    }
-    for (final CounterReview c in counters) {
-      total += c.likes;
-    }
-    return total;
-  }
 
   void _showMessage(String text) {
     ScaffoldMessenger.of(context)
@@ -196,6 +163,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final String username = currentUser?.handle ?? 'cinedeb_user';
     final DateTime? joinDate = currentUser?.createdAt;
 
+    // The user's reviews and counter reviews, shared with the other screens
+    // and kept up to date from Firestore.
+    final UserReviewsProvider mine = context.watch<UserReviewsProvider>();
+
     return Scaffold(
       appBar: AppBar(
         automaticallyImplyLeading: false, // no back arrow, this is a main tab
@@ -208,25 +179,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
         ],
       ),
-      body: StreamBuilder<List<Review>>(
-        stream: _reviewsStream,
-        builder: (BuildContext context, AsyncSnapshot<List<Review>> reviews) {
-          return StreamBuilder<List<CounterReview>>(
-            stream: _countersStream,
-            builder: (
-              BuildContext context,
-              AsyncSnapshot<List<CounterReview>> counters,
-            ) {
-              return _buildBody(
-                username: username,
-                joinDate: joinDate,
-                reviews: reviews,
-                counters: counters,
-              );
-            },
-          );
-        },
-      ),
+      body: _buildBody(username: username, joinDate: joinDate, mine: mine),
       bottomNavigationBar: NavigationBar(
         selectedIndex: 1,
         onDestinationSelected: (int index) {
@@ -247,13 +200,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Widget _buildBody({
     required String username,
     required DateTime? joinDate,
-    required AsyncSnapshot<List<Review>> reviews,
-    required AsyncSnapshot<List<CounterReview>> counters,
+    required UserReviewsProvider mine,
   }) {
-    final List<Review> myReviews = reviews.data ?? const <Review>[];
-    final List<CounterReview> myCounters =
-        counters.data ?? const <CounterReview>[];
-
     return ListView(
       padding: const EdgeInsets.all(AppSpacing.m),
       children: <Widget>[
@@ -262,18 +210,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
         Row(
           children: <Widget>[
             Expanded(
-              child: _StatBox(value: myReviews.length, label: 'Reviews'),
-            ),
-            const SizedBox(width: AppSpacing.s),
-            Expanded(
-              child: _StatBox(value: myCounters.length, label: 'Counters'),
+              child: _StatBox(value: mine.reviews.length, label: 'Reviews'),
             ),
             const SizedBox(width: AppSpacing.s),
             Expanded(
               child: _StatBox(
-                value: _totalLikes(myReviews, myCounters),
-                label: 'Likes',
+                value: mine.counterReviews.length,
+                label: 'Counters',
               ),
+            ),
+            const SizedBox(width: AppSpacing.s),
+            Expanded(
+              child: _StatBox(value: mine.totalLikes, label: 'Likes'),
             ),
           ],
         ),
@@ -290,28 +238,28 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ),
         const SizedBox(height: AppSpacing.m),
         if (_tab == 0)
-          ..._buildReviewList(reviews)
+          ..._buildReviewList(mine)
         else
-          ..._buildCounterList(counters),
+          ..._buildCounterList(mine),
       ],
     );
   }
 
   // Cards for the My Reviews tab.
-  List<Widget> _buildReviewList(AsyncSnapshot<List<Review>> snapshot) {
-    if (snapshot.hasError) {
-      return const <Widget>[DataStatus.error('Could not load your reviews.')];
+  List<Widget> _buildReviewList(UserReviewsProvider mine) {
+    if (mine.reviewsError != null) {
+      return <Widget>[DataStatus.error(mine.reviewsError!)];
     }
-    if (!snapshot.hasData) {
+    if (mine.reviewsLoading) {
       return const <Widget>[DataStatus.loading()];
     }
-    if (snapshot.data!.isEmpty) {
+    if (mine.reviews.isEmpty) {
       return const <Widget>[
         DataStatus.empty('You have not written any reviews yet.'),
       ];
     }
     return <Widget>[
-      for (final Review review in snapshot.data!)
+      for (final Review review in mine.reviews)
         Padding(
           padding: const EdgeInsets.only(bottom: AppSpacing.m),
           child: GestureDetector(
@@ -333,22 +281,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   // Cards for the My Counters tab.
-  List<Widget> _buildCounterList(AsyncSnapshot<List<CounterReview>> snapshot) {
-    if (snapshot.hasError) {
-      return const <Widget>[
-        DataStatus.error('Could not load your counter reviews.'),
-      ];
+  List<Widget> _buildCounterList(UserReviewsProvider mine) {
+    if (mine.countersError != null) {
+      return <Widget>[DataStatus.error(mine.countersError!)];
     }
-    if (!snapshot.hasData) {
+    if (mine.countersLoading) {
       return const <Widget>[DataStatus.loading()];
     }
-    if (snapshot.data!.isEmpty) {
+    if (mine.counterReviews.isEmpty) {
       return const <Widget>[
         DataStatus.empty('You have not written any counter reviews yet.'),
       ];
     }
     return <Widget>[
-      for (final CounterReview counter in snapshot.data!)
+      for (final CounterReview counter in mine.counterReviews)
         Padding(
           padding: const EdgeInsets.only(bottom: AppSpacing.m),
           child: GestureDetector(

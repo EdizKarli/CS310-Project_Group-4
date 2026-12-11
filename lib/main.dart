@@ -5,6 +5,8 @@ import 'package:provider/single_child_widget.dart';
 
 import 'firebase_options.dart';
 import 'providers/auth_provider.dart';
+import 'providers/movie_provider.dart';
+import 'providers/user_reviews_provider.dart';
 import 'screens/home_screen.dart';
 import 'screens/login_screen.dart';
 import 'services/review_service.dart';
@@ -30,6 +32,22 @@ class CineDebApp extends StatelessWidget {
         ),
         Provider<ReviewService>(
           create: (_) => ReviewService(),
+        ),
+        // The movie list, shared by Home, Search Results and Movie Detail.
+        // It is reloaded when the signed-in user changes.
+        ChangeNotifierProxyProvider<AuthProvider, MovieProvider>(
+          create: (_) => MovieProvider(),
+          update: (_, AuthProvider auth, MovieProvider? movies) =>
+              movies!..updateUser(auth.currentUid),
+        ),
+        // The signed-in user's own reviews and counter-reviews (Profile).
+        // Cleared on logout and loaded again for the next user.
+        ChangeNotifierProxyProvider<AuthProvider, UserReviewsProvider>(
+          create: (BuildContext context) => UserReviewsProvider(
+            reviewService: context.read<ReviewService>(),
+          ),
+          update: (_, AuthProvider auth, UserReviewsProvider? mine) =>
+              mine!..updateUser(auth.currentUid),
         ),
       ],
       child: MaterialApp(

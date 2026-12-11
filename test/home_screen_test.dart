@@ -14,7 +14,7 @@ void main() {
     return withProviders(
       MaterialApp(
         theme: AppTheme.dark,
-        home: HomeScreen(moviesStream: Stream<List<Movie>>.value(testMovies)),
+        home: const HomeScreen(),
       ),
       reviewService: reviewService,
       signedInAs: testUser,
@@ -117,6 +117,44 @@ void main() {
     expect(find.text('Could not load debates.'), findsOneWidget);
   });
 
+  testWidgets('Shows a message when there are no movies', (
+    WidgetTester tester,
+  ) async {
+    setScreenSize(tester, const Size(412, 915));
+    await tester.pumpWidget(
+      withProviders(
+        MaterialApp(theme: AppTheme.dark, home: const HomeScreen()),
+        movieService: FakeMovieService(movies: <Movie>[]),
+        signedInAs: testUser,
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('No movies yet.'), findsOneWidget);
+    expect(find.byType(TrendingMovieTile), findsNothing);
+    expect(find.byType(MovieListCard), findsNothing);
+  });
+
+  testWidgets('Shows an error when the movies cannot be loaded', (
+    WidgetTester tester,
+  ) async {
+    setScreenSize(tester, const Size(412, 915));
+    await tester.pumpWidget(
+      withProviders(
+        MaterialApp(theme: AppTheme.dark, home: const HomeScreen()),
+        movieService: FakeMovieService(fail: true),
+        signedInAs: testUser,
+      ),
+    );
+    await tester.pump();
+
+    expect(
+      find.text('Could not load movies. Please try again later.'),
+      findsOneWidget,
+    );
+    expect(find.byType(MovieListCard), findsNothing);
+  });
+
   testWidgets('Sort sheet changes the order of All Movies', (
     WidgetTester tester,
   ) async {
@@ -204,10 +242,8 @@ void main() {
     ];
     await tester.pumpWidget(
       withProviders(
-        MaterialApp(
-          theme: AppTheme.dark,
-          home: HomeScreen(moviesStream: Stream<List<Movie>>.value(manyMovies)),
-        ),
+        MaterialApp(theme: AppTheme.dark, home: const HomeScreen()),
+        movieService: FakeMovieService(movies: manyMovies),
         signedInAs: testUser,
       ),
     );

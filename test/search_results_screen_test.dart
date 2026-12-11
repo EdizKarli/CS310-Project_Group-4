@@ -9,17 +9,18 @@ import 'package:flutter_test/flutter_test.dart';
 import 'test_data.dart';
 
 void main() {
-  Widget buildTestApp(Widget home) {
-    return withProviders(MaterialApp(theme: AppTheme.dark, home: home));
+  // The movies come from the shared MovieProvider, which withProviders fills
+  // with the test movies (or with [movieService], to test other states).
+  Widget buildTestApp(Widget home, {FakeMovieService? movieService}) {
+    return withProviders(
+      MaterialApp(theme: AppTheme.dark, home: home),
+      movieService: movieService,
+    );
   }
 
   // Home with the test movies, after its streams have delivered their data.
   Future<void> pumpHome(WidgetTester tester) async {
-    await tester.pumpWidget(
-      buildTestApp(
-        HomeScreen(moviesStream: Stream<List<Movie>>.value(testMovies)),
-      ),
-    );
+    await tester.pumpWidget(buildTestApp(const HomeScreen()));
     await tester.pump();
   }
 
@@ -62,7 +63,7 @@ void main() {
       setScreenSize(tester, const Size(412, 915));
       await tester.pumpWidget(
         buildTestApp(
-          SearchResultsScreen(initialQuery: 'parasite', movies: testMovies),
+          const SearchResultsScreen(initialQuery: 'parasite'),
         ),
       );
 
@@ -78,7 +79,7 @@ void main() {
     ) async {
       setScreenSize(tester, const Size(412, 915));
       await tester.pumpWidget(
-        buildTestApp(SearchResultsScreen(movies: testMovies)),
+        buildTestApp(const SearchResultsScreen()),
       );
       expect(find.text('3 MOVIES'), findsOneWidget);
 
@@ -98,7 +99,7 @@ void main() {
     ) async {
       setScreenSize(tester, const Size(412, 915));
       await tester.pumpWidget(
-        buildTestApp(SearchResultsScreen(movies: testMovies)),
+        buildTestApp(const SearchResultsScreen()),
       );
 
       await tester.enterText(find.byType(TextField), '2014');
@@ -121,7 +122,7 @@ void main() {
       setScreenSize(tester, const Size(412, 915));
       await tester.pumpWidget(
         buildTestApp(
-          SearchResultsScreen(initialQuery: 'zzz', movies: testMovies),
+          const SearchResultsScreen(initialQuery: 'zzz'),
         ),
       );
 
@@ -132,13 +133,64 @@ void main() {
     });
   });
 
+  group('Loading, empty and error states', () {
+    testWidgets('shows a spinner while the movies are loading', (
+      WidgetTester tester,
+    ) async {
+      setScreenSize(tester, const Size(412, 915));
+      await tester.pumpWidget(
+        buildTestApp(
+          const SearchResultsScreen(),
+          movieService: FakeMovieService(neverLoads: true),
+        ),
+      );
+
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.byType(MovieListCard), findsNothing);
+      expect(find.text('FILTERS'), findsOneWidget);
+    });
+
+    testWidgets('shows a message when there are no movies', (
+      WidgetTester tester,
+    ) async {
+      setScreenSize(tester, const Size(412, 915));
+      await tester.pumpWidget(
+        buildTestApp(
+          const SearchResultsScreen(),
+          movieService: FakeMovieService(movies: <Movie>[]),
+        ),
+      );
+
+      expect(find.text('No movies yet.'), findsOneWidget);
+      expect(find.byType(MovieListCard), findsNothing);
+    });
+
+    testWidgets('shows an error when the movies cannot be loaded', (
+      WidgetTester tester,
+    ) async {
+      setScreenSize(tester, const Size(412, 915));
+      await tester.pumpWidget(
+        buildTestApp(
+          const SearchResultsScreen(),
+          movieService: FakeMovieService(fail: true),
+        ),
+      );
+
+      expect(
+        find.text('Could not load movies. Please try again later.'),
+        findsOneWidget,
+      );
+      expect(find.byType(MovieListCard), findsNothing);
+    });
+  });
+
   group('Filters and sort', () {
     testWidgets('rating and genre filters combine and can be cleared', (
       WidgetTester tester,
     ) async {
       setScreenSize(tester, const Size(412, 915));
       await tester.pumpWidget(
-        buildTestApp(SearchResultsScreen(movies: testMovies)),
+        buildTestApp(const SearchResultsScreen()),
       );
       expect(find.text('Clear filters'), findsNothing);
 
@@ -162,7 +214,7 @@ void main() {
     ) async {
       setScreenSize(tester, const Size(412, 915));
       await tester.pumpWidget(
-        buildTestApp(SearchResultsScreen(movies: testMovies)),
+        buildTestApp(const SearchResultsScreen()),
       );
 
       await pickOption(tester, 'Year: Any', 'Before 2000');
@@ -177,7 +229,7 @@ void main() {
       setScreenSize(tester, const Size(412, 915));
       await tester.pumpWidget(
         buildTestApp(
-          SearchResultsScreen(initialSort: MovieSort.title, movies: testMovies),
+          const SearchResultsScreen(initialSort: MovieSort.title),
         ),
       );
       expect(firstResultTitle(tester), 'Inception');
@@ -240,7 +292,7 @@ void main() {
         setScreenSize(tester, size);
         await tester.pumpWidget(
           buildTestApp(
-            SearchResultsScreen(initialQuery: 'a', movies: testMovies),
+            const SearchResultsScreen(initialQuery: 'a'),
           ),
         );
 

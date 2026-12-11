@@ -1,11 +1,16 @@
 // Shared test data and fakes. The data is written as raw maps and turned into model objects with
 // `fromMap`, so the tests also go through the JSON parsing code.
 
+import 'dart:async';
+
 import 'package:cinedeb/models/app_user.dart';
 import 'package:cinedeb/models/counter_review.dart';
 import 'package:cinedeb/models/movie.dart';
 import 'package:cinedeb/models/review.dart';
 import 'package:cinedeb/providers/auth_provider.dart';
+import 'package:cinedeb/providers/movie_provider.dart';
+import 'package:cinedeb/providers/user_reviews_provider.dart';
+import 'package:cinedeb/services/movie_service.dart';
 import 'package:cinedeb/services/review_service.dart';
 import 'package:flutter/widgets.dart';
 import 'package:provider/provider.dart';
@@ -112,8 +117,37 @@ final List<CounterReview> testCounterReviews = <CounterReview>[
   }),
 ];
 
-/// Returns fixed lists instead of reading Firestore. With [fail] set, every
-/// stream sends an error, to test the error messages.
+/// Returns a fixed movie list instead of reading Firestore. With [fail] set
+/// the stream sends an error, and with [neverLoads] it never sends anything,
+/// to test the error and loading states.
+class FakeMovieService extends MovieService {
+  FakeMovieService({
+    List<Movie>? movies,
+    this.fail = false,
+    this.neverLoads = false,
+  }) : movies = movies ?? testMovies;
+
+  final List<Movie> movies;
+  bool fail;
+  final bool neverLoads;
+
+  /// How many times the movies were requested.
+  int watchCount = 0;
+
+  @override
+  Stream<List<Movie>> watchMovies() {
+    watchCount++;
+    if (neverLoads) return StreamController<List<Movie>>().stream;
+    if (fail) {
+      return Stream<List<Movie>>.error(Exception('Firestore is offline'));
+    }
+    return Stream<List<Movie>>.value(List<Movie>.of(movies));
+  }
+}
+
+/// Returns fixed lists instead of reading Firestore, and records writes in
+/// [writes] instead of saving them. With [fail] set every stream sends an
+/// error, and with [failWrites] every write fails, to test the error messages.
 class FakeReviewService extends ReviewService {
   FakeReviewService({
     List<Review>? reviews,
@@ -154,6 +188,59 @@ class FakeReviewService extends ReviewService {
   @override
   Stream<List<CounterReview>> watchCounterReviewsByUser(String userId) =>
       _emit(counterReviews.where((CounterReview c) => c.userId == userId));
+
+  @override
+  Stream<Review?> watchReview(String reviewId) {
+    if (fail) return Stream<Review?>.error(Exception('Firestore is offline'));
+    final Iterable<Review> found =
+        reviews.where((Review r) => r.id == reviewId);
+    return Stream<Review?>.value(found.isEmpty ? null : found.first);
+  }
+
+  // ---- writes: recorded instead of sent to Firestore
+
+  /// Every write the screens asked for, in order, e.g. "save inception_u2".
+  final List<String> writes = <String>[];
+
+  /// When true, every write fails the same way the real service does.
+  bool failWrites = false;
+
+  Future<void> _record(String entry) async {
+    if (failWrites) {
+      throw const ReviewServiceException('Could not save. Please try again.');
+    }
+    writes.add(entry);
+  }
+
+  @override
+  Future<void> saveReview(Review review) => _record('save ${review.id}');
+
+  @override
+  Future<void> deleteReview(Review review) => _record('delete ${review.id}');
+
+  @override
+  Future<void> toggleReviewLike(Review review, String uid) =>
+      _record('like ${review.id}');
+
+  @override
+  Future<void> toggleReviewDislike(Review review, String uid) =>
+      _record('dislike ${review.id}');
+
+  @override
+  Future<void> addCounterReview(CounterReview counter) =>
+      _record('counter on ${counter.reviewId}');
+
+  @override
+  Future<void> deleteCounterReview(CounterReview counter) =>
+      _record('delete ${counter.id}');
+
+  @override
+  Future<void> toggleCounterLike(CounterReview counter, String uid) =>
+      _record('like ${counter.id}');
+
+  @override
+  Future<void> toggleCounterDislike(CounterReview counter, String uid) =>
+      _record('dislike ${counter.id}');
 }
 
 /// An [AuthProvider] that is already signed in as [user], without Firebase.
@@ -184,16 +271,28 @@ final AppUser testUser = AppUser(
 );
 
 /// Puts the providers the screens need above [child].
+///
+/// The movie and user-review providers start loading here, before the first
+/// frame, so the screens already have the fake data when they are built.
 Widget withProviders(
   Widget child, {
   ReviewService? reviewService,
+  MovieService? movieService,
   AppUser? signedInAs,
 }) {
+  final ReviewService reviews = reviewService ?? FakeReviewService();
+  final MovieProvider movies = MovieProvider(
+    movieService: movieService ?? FakeMovieService(),
+  )..updateUser(signedInAs?.uid ?? 'test-user');
+  final UserReviewsProvider userReviews = UserReviewsProvider(
+    reviewService: reviews,
+  )..updateUser(signedInAs?.uid);
+
   return MultiProvider(
     providers: <SingleChildWidget>[
-      Provider<ReviewService>.value(
-        value: reviewService ?? FakeReviewService(),
-      ),
+      Provider<ReviewService>.value(value: reviews),
+      ChangeNotifierProvider<MovieProvider>.value(value: movies),
+      ChangeNotifierProvider<UserReviewsProvider>.value(value: userReviews),
       if (signedInAs != null)
         ChangeNotifierProvider<AuthProvider>.value(
           value: FakeAuthProvider(signedInAs),
