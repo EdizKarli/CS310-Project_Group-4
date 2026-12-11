@@ -3,14 +3,18 @@ import 'package:provider/provider.dart';
 
 import '../models/app_user.dart';
 import '../models/counter_review.dart';
+import '../models/movie.dart';
 import '../models/review.dart';
 import '../providers/auth_provider.dart';
+import '../services/movie_service.dart';
 import '../services/review_service.dart';
 import '../utils/app_colors.dart';
 import '../utils/app_styles.dart';
 import '../widgets/common_widgets.dart';
 import '../widgets/review_widgets.dart';
+import 'counter_reviews_screen.dart';
 import 'login_screen.dart';
+import 'write_review_screen.dart';
 
 // The user's own page: stats, their reviews and counters, and log out.
 class ProfileScreen extends StatefulWidget {
@@ -66,13 +70,73 @@ class _ProfileScreenState extends State<ProfileScreen> {
       ..showSnackBar(SnackBar(content: Text(text)));
   }
 
-  // TODO(3.2): delete with ReviewService, then show "Review deleted".
-  void _deleteReview(Review review) =>
-      _showMessage('Deleting reviews is not available yet.');
+  Future<void> _write(
+    Future<void> Function(ReviewService service) action, {
+    required String success,
+  }) async {
+    try {
+      await action(ReviewService.of(context));
+      if (mounted) _showMessage(success);
+    } on ReviewServiceException catch (e) {
+      if (mounted) _showMessage(e.message);
+    }
+  }
 
-  // TODO(3.2): delete with ReviewService, then show "Counter review deleted".
-  void _deleteCounter(CounterReview counter) =>
-      _showMessage('Deleting counter reviews is not available yet.');
+  Future<void> _deleteReview(Review review) async {
+    final bool confirmed = await confirmDelete(
+      context,
+      title: 'Delete this review?',
+      message: 'Counter reviews written against it will stay, but your '
+          'review will show as deleted.',
+    );
+    if (!confirmed || !mounted) return;
+    await _write(
+      (ReviewService service) => service.deleteReview(review),
+      success: 'Review deleted',
+    );
+  }
+
+  Future<void> _deleteCounter(CounterReview counter) async {
+    final bool confirmed = await confirmDelete(
+      context,
+      title: 'Delete this counter review?',
+      message: 'This cannot be undone.',
+    );
+    if (!confirmed || !mounted) return;
+    await _write(
+      (ReviewService service) => service.deleteCounterReview(counter),
+      success: 'Counter review deleted',
+    );
+  }
+
+  Future<void> _editReview(Review review) async {
+    Movie? movie;
+    try {
+      movie = await MovieService().getMovie(review.movieId);
+    } catch (_) {
+      if (mounted) _showMessage('Could not open the review. Please try again.');
+      return;
+    }
+    if (!mounted) return;
+    if (movie == null) {
+      _showMessage('This movie could not be found.');
+      return;
+    }
+    final Movie found = movie;
+    Navigator.push(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => WriteReviewScreen(movie: found, existingReview: review),
+      ),
+    );
+  }
+
+  void _openCounters(CounterReviewsScreen screen) {
+    Navigator.push(
+      context,
+      MaterialPageRoute<void>(builder: (_) => screen),
+    );
+  }
 
   // Asks first, then goes back to Login and clears the screens behind it.
   Future<void> _confirmLogOut() async {
@@ -250,15 +314,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
       for (final Review review in snapshot.data!)
         Padding(
           padding: const EdgeInsets.only(bottom: AppSpacing.m),
-          child: _ProfileItemCard(
-            key: ValueKey<String>(review.id),
-            title: review.movieTitle,
-            subtitle: formatDate(review.date),
-            text: review.text,
-            rating: review.rating,
-            likes: review.likes,
-            counterCount: review.counterCount,
-            onDelete: () => _deleteReview(review),
+          child: GestureDetector(
+            onTap: () => _openCounters(CounterReviewsScreen(review: review)),
+            child: _ProfileItemCard(
+              key: ValueKey<String>(review.id),
+              title: review.movieTitle,
+              subtitle: formatDate(review.date),
+              text: review.text,
+              rating: review.rating,
+              likes: review.likes,
+              counterCount: review.counterCount,
+              onEdit: () => _editReview(review),
+              onDelete: () => _deleteReview(review),
+            ),
           ),
         ),
     ];
@@ -283,14 +351,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
       for (final CounterReview counter in snapshot.data!)
         Padding(
           padding: const EdgeInsets.only(bottom: AppSpacing.m),
-          child: _ProfileItemCard(
-            key: ValueKey<String>(counter.id),
-            title: counter.movieTitle,
-            subtitle: 'On ${counter.reviewUsername}\'s review · '
-                '${formatDate(counter.date)}',
-            text: counter.text,
-            likes: counter.likes,
-            onDelete: () => _deleteCounter(counter),
+          child: GestureDetector(
+            onTap: () => _openCounters(
+              CounterReviewsScreen.forCounter(counter: counter),
+            ),
+            child: _ProfileItemCard(
+              key: ValueKey<String>(counter.id),
+              title: counter.movieTitle,
+              subtitle: 'On ${counter.reviewUsername}\'s review · '
+                  '${formatDate(counter.date)}',
+              text: counter.text,
+              likes: counter.likes,
+              onDelete: () => _deleteCounter(counter),
+            ),
           ),
         ),
     ];
@@ -369,6 +442,7 @@ class _ProfileItemCard extends StatelessWidget {
     required this.text,
     required this.likes,
     required this.onDelete,
+    this.onEdit,
     this.rating,
     this.counterCount,
   });
@@ -378,6 +452,7 @@ class _ProfileItemCard extends StatelessWidget {
   final String text;
   final int likes;
   final VoidCallback onDelete;
+  final VoidCallback? onEdit;
   final int? rating;
   final int? counterCount;
 
@@ -424,7 +499,20 @@ class _ProfileItemCard extends StatelessWidget {
                   const SizedBox(width: AppSpacing.xs),
                   Text('$counterCount counter reviews', style: AppText.caption),
                 ],
-                const Spacer(), // pushes Delete to the right
+              ],
+            ),
+            const SizedBox(height: AppSpacing.s),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: <Widget>[
+                if (onEdit != null) ...<Widget>[
+                  PillButton(
+                    icon: Icons.edit_outlined,
+                    label: 'Edit',
+                    onTap: onEdit!,
+                  ),
+                  const SizedBox(width: AppSpacing.s),
+                ],
                 PillButton(
                   icon: Icons.delete_outline,
                   label: 'Delete',
