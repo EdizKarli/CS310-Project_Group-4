@@ -153,7 +153,9 @@ flutter analyze   # check the code for problems
 lib/
 ├── main.dart     # App entry point – applies the theme and opens the Login screen
 ├── models/       # Data classes (Movie, Review, CounterReview) and placeholder data
+├── providers/    # Shared app state with Provider (auth, movies, the user's own reviews)
 ├── screens/      # One file per screen, e.g. home_screen.dart
+├── services/     # Firestore and Firebase Auth access (no widget talks to Firebase directly)
 ├── utils/        # Shared design files: app_colors.dart, app_styles.dart, app_theme.dart
 └── widgets/      # Reusable widgets: movie cards, review buttons, chips, bottom navigation
 test/             # Widget tests
@@ -164,6 +166,22 @@ test/             # Widget tests
 - **Shared styles only:** colors come from `AppColors`, text styles from `AppText`, and spacing and corner radius from `AppSpacing` and `AppRadius`, so every screen looks the same.
 - **Dark theme with a red accent**, defined once in `AppTheme.dark`.
 - **Reusable widgets** live in `lib/widgets/` instead of copying UI code between screens.
+
+### State management
+
+Shared app state is managed with **Provider**. All providers are created once in `main.dart`, above `MaterialApp`, so every screen reads the same objects:
+
+| Provider | Holds | Used by |
+|----------|-------|---------|
+| `AuthProvider` | The signed-in user, login / sign-up / logout and their errors | AuthGate, Login, Sign Up, Forgot Password, Profile |
+| `MovieProvider` | The movie list from Firestore, with loading and error state | Home, Search Results, Movie Detail |
+| `UserReviewsProvider` | The signed-in user's own reviews and counter-reviews, and their like total | Profile |
+| `ReviewService` | Firestore access for reviews and counter-reviews | Movie Detail, Reviews, Counter Reviews, Home (Hot Debates) |
+
+- `MovieProvider` and `UserReviewsProvider` are `ChangeNotifierProxyProvider`s that depend on `AuthProvider`. When the user logs in they start listening to Firestore; on logout their lists are cleared, so the next user never sees the previous user's data.
+- The lists listen to Firestore snapshots, so a change made on one screen (for example a new review) shows up on every other screen right away, without a manual refresh.
+- Every screen that loads data shows a spinner while loading, a message when there is no data and an error message when loading fails.
+- `setState` is only used for state that belongs to one screen, such as the selected tab, a filter or a form field.
 
 ### How we work
 
