@@ -5,14 +5,21 @@ import 'package:provider/provider.dart';
 import '../models/counter_review.dart';
 import '../models/review.dart';
 
+class ReviewServiceException implements Exception {
+  const ReviewServiceException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
 /// Reads reviews and counter-reviews from Firestore and turns them into
 /// [Review] / [CounterReview] objects. 
 ///
 /// Every method returns a live stream: the first event holds the current
 /// documents, and a new list is sent whenever one of them changes, so every
 /// screen updates on its own without a manual refresh.
-///
-/// Write methods (add, edit, delete, like) are added by the CRUD task (3.2).
 class ReviewService {
   ReviewService({FirebaseFirestore? firestore}) : _customDb = firestore;
 
@@ -31,6 +38,9 @@ class ReviewService {
 
   CollectionReference<Map<String, dynamic>> get _counterReviews =>
       _db.collection('counterReviews');
+
+  CollectionReference<Map<String, dynamic>> get _movies =>
+      _db.collection('movies');
 
   /// All reviews of one movie, newest first (Movie Detail, Reviews).
   Stream<List<Review>> watchReviewsForMovie(String movieId) {
@@ -66,6 +76,176 @@ class ReviewService {
     return _watchCounterReviews(
       () => _counterReviews.where('userId', isEqualTo: userId),
     );
+  }
+
+  Stream<Review?> watchReview(String reviewId) async* {
+    yield* _reviews.doc(reviewId).snapshots().map(
+      (DocumentSnapshot<Map<String, dynamic>> doc) {
+        final Map<String, dynamic>? data = doc.data();
+        return data == null ? null : Review.fromMap(doc.id, data);
+      },
+    );
+  }
+
+  Future<void> saveReview(Review review) {
+    return _write('Could not save your review. Please try again.', () {
+      return _db.runTransaction<void>((Transaction tx) async {
+        final DocumentReference<Map<String, dynamic>> reviewRef =
+            _reviews.doc(review.id);
+        final DocumentReference<Map<String, dynamic>> movieRef =
+            _movies.doc(review.movieId);
+        final DocumentSnapshot<Map<String, dynamic>> existing =
+            await tx.get(reviewRef);
+        final Map<String, dynamic>? oldData = existing.data();
+
+        if (oldData == null) {
+          tx.set(reviewRef, review.toMap());
+          tx.update(movieRef, <String, dynamic>{
+            'reviewCount': FieldValue.increment(1),
+            'ratingTotal': FieldValue.increment(review.rating),
+          });
+          return;
+        }
+
+        final Review oldReview = Review.fromMap(existing.id, oldData);
+        tx.update(reviewRef, <String, dynamic>{
+          'rating': review.rating,
+          'text': review.text,
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+        tx.update(movieRef, <String, dynamic>{
+          'ratingTotal': FieldValue.increment(review.rating - oldReview.rating),
+        });
+      });
+    });
+  }
+
+  Future<void> deleteReview(Review review) {
+    return _write('Could not delete your review. Please try again.', () {
+      return _db.runTransaction<void>((Transaction tx) async {
+        final DocumentReference<Map<String, dynamic>> reviewRef =
+            _reviews.doc(review.id);
+        final DocumentSnapshot<Map<String, dynamic>> existing =
+            await tx.get(reviewRef);
+        final Map<String, dynamic>? data = existing.data();
+        if (data == null) return;
+
+        final Review stored = Review.fromMap(existing.id, data);
+        tx.delete(reviewRef);
+        tx.update(_movies.doc(stored.movieId), <String, dynamic>{
+          'reviewCount': FieldValue.increment(-1),
+          'ratingTotal': FieldValue.increment(-stored.rating),
+        });
+      });
+    });
+  }
+
+  Future<void> toggleReviewLike(Review review, String uid) {
+    return _toggleReaction(
+      _reviews.doc(review.id),
+      uid,
+      field: 'likedBy',
+      otherField: 'dislikedBy',
+      isOn: review.isLikedBy(uid),
+    );
+  }
+
+  Future<void> toggleReviewDislike(Review review, String uid) {
+    return _toggleReaction(
+      _reviews.doc(review.id),
+      uid,
+      field: 'dislikedBy',
+      otherField: 'likedBy',
+      isOn: review.isDislikedBy(uid),
+    );
+  }
+
+  Future<void> addCounterReview(CounterReview counter) {
+    return _write('Could not post your counter review. Please try again.', () {
+      final WriteBatch batch = _db.batch();
+      batch.set(_counterReviews.doc(), counter.toMap());
+      batch.update(_reviews.doc(counter.reviewId), <String, dynamic>{
+        'counterCount': FieldValue.increment(1),
+      });
+      batch.update(_movies.doc(counter.movieId), <String, dynamic>{
+        'debateCount': FieldValue.increment(1),
+      });
+      return batch.commit();
+    });
+  }
+
+  Future<void> deleteCounterReview(CounterReview counter) {
+    return _write(
+      'Could not delete your counter review. Please try again.',
+      () {
+        return _db.runTransaction<void>((Transaction tx) async {
+          final DocumentReference<Map<String, dynamic>> reviewRef =
+              _reviews.doc(counter.reviewId);
+          final DocumentSnapshot<Map<String, dynamic>> review =
+              await tx.get(reviewRef);
+
+          tx.delete(_counterReviews.doc(counter.id));
+          if (review.exists) {
+            tx.update(reviewRef, <String, dynamic>{
+              'counterCount': FieldValue.increment(-1),
+            });
+          }
+          tx.update(_movies.doc(counter.movieId), <String, dynamic>{
+            'debateCount': FieldValue.increment(-1),
+          });
+        });
+      },
+    );
+  }
+
+  Future<void> toggleCounterLike(CounterReview counter, String uid) {
+    return _toggleReaction(
+      _counterReviews.doc(counter.id),
+      uid,
+      field: 'likedBy',
+      otherField: 'dislikedBy',
+      isOn: counter.isLikedBy(uid),
+    );
+  }
+
+  Future<void> toggleCounterDislike(CounterReview counter, String uid) {
+    return _toggleReaction(
+      _counterReviews.doc(counter.id),
+      uid,
+      field: 'dislikedBy',
+      otherField: 'likedBy',
+      isOn: counter.isDislikedBy(uid),
+    );
+  }
+
+  Future<void> _toggleReaction(
+    DocumentReference<Map<String, dynamic>> ref,
+    String uid, {
+    required String field,
+    required String otherField,
+    required bool isOn,
+  }) {
+    return _write('Could not save your reaction. Please try again.', () {
+      return ref.update(
+        isOn
+            ? <String, dynamic>{field: FieldValue.arrayRemove(<String>[uid])}
+            : <String, dynamic>{
+                field: FieldValue.arrayUnion(<String>[uid]),
+                otherField: FieldValue.arrayRemove(<String>[uid]),
+              },
+      );
+    });
+  }
+
+  Future<void> _write(
+    String errorMessage,
+    Future<void> Function() action,
+  ) async {
+    try {
+      await action();
+    } catch (_) {
+      throw ReviewServiceException(errorMessage);
+    }
   }
 
   static int _newestReviewFirst(Review a, Review b) =>

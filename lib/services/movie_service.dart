@@ -23,4 +23,11 @@ class MovieService {
               .toList(),
         );
   }
+
+  Future<Movie?> getMovie(String movieId) async {
+    final DocumentSnapshot<Map<String, dynamic>> doc =
+        await _db.collection('movies').doc(movieId).get();
+    final Map<String, dynamic>? data = doc.data();
+    return data == null ? null : Movie.fromMap(doc.id, data);
+  }
 }

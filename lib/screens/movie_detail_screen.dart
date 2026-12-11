@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../models/counter_review.dart';
 import '../models/movie.dart';
 import '../models/review.dart';
 import '../providers/auth_provider.dart';
@@ -71,24 +72,135 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
       ..showSnackBar(SnackBar(content: Text(text)));
   }
 
-  // TODO(3.2): save with ReviewService (add or remove the uid in likedBy).
-  void _toggleLike(Review review) => _showMessage('Likes are not saved yet.');
+  Future<void> _write(
+    Future<void> Function(ReviewService service) action, {
+    String? success,
+  }) async {
+    try {
+      await action(ReviewService.of(context));
+      if (success != null && mounted) _showMessage(success);
+    } on ReviewServiceException catch (e) {
+      if (mounted) _showMessage(e.message);
+    }
+  }
 
-  // TODO(3.2): save with ReviewService (add or remove the uid in dislikedBy).
-  void _toggleDislike(Review review) =>
-      _showMessage('Dislikes are not saved yet.');
+  String? _signedInUid() {
+    final String? uid = context.read<AuthProvider?>()?.currentUid;
+    if (uid == null) _showMessage('Please log in first.');
+    return uid;
+  }
 
-  // TODO(3.2): delete with ReviewService, then show "Review deleted".
-  void _deleteReview(Review review) =>
-      _showMessage('Deleting reviews is not available yet.');
+  void _toggleLike(Review review) {
+    final String? uid = _signedInUid();
+    if (uid == null) return;
+    _write((ReviewService service) => service.toggleReviewLike(review, uid));
+  }
+
+  void _toggleDislike(Review review) {
+    final String? uid = _signedInUid();
+    if (uid == null) return;
+    _write((ReviewService service) => service.toggleReviewDislike(review, uid));
+  }
+
+  Future<void> _deleteReview(Review review) async {
+    final bool confirmed = await confirmDelete(
+      context,
+      title: 'Delete this review?',
+      message: 'Counter reviews written against it will stay, but your '
+          'review will show as deleted.',
+    );
+    if (!confirmed || !mounted) return;
+    await _write(
+      (ReviewService service) => service.deleteReview(review),
+      success: 'Review deleted',
+    );
+  }
+
+  Future<void> _postCounter(Review review, String text) async {
+    final String? uid = _signedInUid();
+    if (uid == null) return;
+    final CounterReview counter = CounterReview(
+      id: '',
+      reviewId: review.id,
+      movieId: review.movieId,
+      movieTitle: review.movieTitle,
+      reviewUsername: review.username,
+      userId: uid,
+      username: context.read<AuthProvider?>()?.currentHandle ?? 'unknown',
+      text: text,
+      createdAt: DateTime.now(),
+    );
+    await _write(
+      (ReviewService service) => service.addCounterReview(counter),
+      success: 'Counter review posted',
+    );
+  }
+
+  void _openChallengeSheet(Review review) {
+    final TextEditingController controller = TextEditingController();
+
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: AppColors.surface,
+      isScrollControlled: true,
+      builder: (BuildContext sheetContext) {
+        return Padding(
+          padding: EdgeInsets.only(
+            left: AppSpacing.m,
+            right: AppSpacing.m,
+            top: AppSpacing.m,
+            bottom:
+                MediaQuery.of(sheetContext).viewInsets.bottom + AppSpacing.m,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Text('Challenge ${review.username}', style: AppText.title),
+              const SizedBox(height: AppSpacing.m),
+              TextField(
+                controller: controller,
+                autofocus: true,
+                maxLines: 4,
+                decoration: const InputDecoration(
+                  hintText: 'Write your counter review...',
+                ),
+              ),
+              const SizedBox(height: AppSpacing.m),
+              ElevatedButton(
+                onPressed: () {
+                  final String text = controller.text.trim();
+                  if (text.isEmpty) return;
+                  Navigator.pop(sheetContext);
+                  _postCounter(review, text);
+                },
+                child: const Text('Post Counter Review'),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Review? _ownReview(List<Review>? reviews, String? uid) {
+    if (reviews == null || uid == null) return null;
+    for (final Review review in reviews) {
+      if (review.isWrittenBy(uid)) return review;
+    }
+    return null;
+  }
 
   // A saved review shows up in the list by itself, because the list listens
   // to Firestore.
-  void _openWriteReview() {
+  void _openWriteReview(Review? ownReview) {
     Navigator.push(
       context,
       MaterialPageRoute<void>(
-        builder: (_) => WriteReviewScreen(movie: widget.movie),
+        builder: (_) => WriteReviewScreen(
+          movie: widget.movie,
+          existingReview: ownReview,
+        ),
       ),
     );
   }
@@ -141,6 +253,7 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
   ) {
     final List<Review>? reviews = snapshot.hasError ? null : snapshot.data;
     final Movie movie = _withLiveCounts(latest, reviews);
+    final Review? ownReview = _ownReview(reviews, uid);
 
     return Scaffold(
       appBar: AppBar(
@@ -178,9 +291,15 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
           const SizedBox(height: AppSpacing.l),
 
           ElevatedButton.icon(
-            onPressed: _openWriteReview,
-            icon: const Icon(Icons.rate_review_outlined),
-            label: const Text('Write a Review'),
+            onPressed: () => _openWriteReview(ownReview),
+            icon: Icon(
+              ownReview == null
+                  ? Icons.rate_review_outlined
+                  : Icons.edit_outlined,
+            ),
+            label: Text(
+              ownReview == null ? 'Write a Review' : 'Edit Your Review',
+            ),
           ),
           const SizedBox(height: AppSpacing.l),
 
@@ -227,6 +346,7 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
             onLike: () => _toggleLike(review),
             onDislike: () => _toggleDislike(review),
             onCounterReviews: () => _openCounterReviews(review),
+            onChallenge: () => _openChallengeSheet(review),
             onDelete: () => _deleteReview(review),
           ),
         ),
@@ -326,6 +446,7 @@ class _TopReviewCard extends StatelessWidget {
     required this.onLike,
     required this.onDislike,
     required this.onCounterReviews,
+    required this.onChallenge,
     required this.onDelete,
   });
 
@@ -336,6 +457,7 @@ class _TopReviewCard extends StatelessWidget {
   final VoidCallback onLike;
   final VoidCallback onDislike;
   final VoidCallback onCounterReviews;
+  final VoidCallback onChallenge;
   final VoidCallback onDelete;
 
   @override
@@ -379,6 +501,12 @@ class _TopReviewCard extends StatelessWidget {
                   icon: Icons.forum_outlined,
                   label: '${review.counterCount} Counter Reviews',
                   onTap: onCounterReviews,
+                ),
+                PillButton(
+                  icon: Icons.bolt_rounded,
+                  label: 'Challenge',
+                  outlined: true,
+                  onTap: onChallenge,
                 ),
                 if (isOwn)
                   PillButton(
