@@ -13,11 +13,19 @@ import 'profile_screen.dart';
 
 // Shows one review at the top and all the counter reviews written against it.
 class CounterReviewsScreen extends StatefulWidget {
-  const CounterReviewsScreen({super.key, required this.review});
+  CounterReviewsScreen({super.key, required Review review})
+      : reviewId = review.id,
+        reviewUsername = review.username,
+        initialReview = review;
 
-  // The review being challenged. Its counter reviews are loaded from the
-  // `counterReviews` collection using the review's ID.
-  final Review review;
+  CounterReviewsScreen.forCounter({super.key, required CounterReview counter})
+      : reviewId = counter.reviewId,
+        reviewUsername = counter.reviewUsername,
+        initialReview = null;
+
+  final String reviewId;
+  final String reviewUsername;
+  final Review? initialReview;
 
   @override
   State<CounterReviewsScreen> createState() => _CounterReviewsScreenState();
@@ -25,21 +33,66 @@ class CounterReviewsScreen extends StatefulWidget {
 
 class _CounterReviewsScreenState extends State<CounterReviewsScreen> {
   // Created once here (not in build) so the screen keeps a single listener.
+  late final Stream<Review?> _reviewStream;
   late final Stream<List<CounterReview>> _countersStream;
 
   @override
   void initState() {
     super.initState();
-    _countersStream = ReviewService.of(context)
-        .watchCounterReviewsFor(widget.review.id);
+    final ReviewService service = ReviewService.of(context);
+    _reviewStream = service.watchReview(widget.reviewId);
+    _countersStream = service.watchCounterReviewsFor(widget.reviewId);
   }
 
-  // TODO(3.2): save with ReviewService (add or remove the uid in likedBy).
-  void _toggleLike(CounterReview c) => _showMessage('Likes are not saved yet.');
+  Future<void> _write(
+    Future<void> Function(ReviewService service) action, {
+    String? success,
+  }) async {
+    try {
+      await action(ReviewService.of(context));
+      if (success != null && mounted) _showMessage(success);
+    } on ReviewServiceException catch (e) {
+      if (mounted) _showMessage(e.message);
+    }
+  }
 
-  // TODO(3.2): save with ReviewService (add or remove the uid in dislikedBy).
-  void _toggleDislike(CounterReview c) =>
-      _showMessage('Dislikes are not saved yet.');
+  String? _signedInUid() {
+    final String? uid = context.read<AuthProvider?>()?.currentUid;
+    if (uid == null) _showMessage('Please log in first.');
+    return uid;
+  }
+
+  void _toggleLike(CounterReview c) {
+    final String? uid = _signedInUid();
+    if (uid == null) return;
+    _write((ReviewService service) => service.toggleCounterLike(c, uid));
+  }
+
+  void _toggleDislike(CounterReview c) {
+    final String? uid = _signedInUid();
+    if (uid == null) return;
+    _write((ReviewService service) => service.toggleCounterDislike(c, uid));
+  }
+
+  Future<void> _postCounter(Review review, String text) async {
+    final String? uid = _signedInUid();
+    if (uid == null) return;
+    final CounterReview counter = CounterReview(
+      id: '',
+      reviewId: review.id,
+      movieId: review.movieId,
+      movieTitle: review.movieTitle,
+      reviewUsername: review.username,
+      userId: uid,
+      username: context.read<AuthProvider?>()?.currentHandle ?? 'unknown',
+      text: text,
+      createdAt: DateTime.now(),
+    );
+    await _write(
+      (ReviewService service) => service.addCounterReview(counter),
+      success: 'Counter review posted',
+    );
+  }
 
   // Small message that pops up at the bottom of the screen.
   void _showMessage(String text) {
@@ -49,7 +102,7 @@ class _CounterReviewsScreenState extends State<CounterReviewsScreen> {
   }
 
   // Opens a panel from the bottom where you can write a counter review.
-  void _openChallengeSheet() {
+  void _openChallengeSheet(Review review) {
     final TextEditingController controller = TextEditingController();
 
     showModalBottomSheet<void>(
@@ -69,7 +122,7 @@ class _CounterReviewsScreenState extends State<CounterReviewsScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              Text('Challenge ${widget.review.username}', style: AppText.title),
+              Text('Challenge ${review.username}', style: AppText.title),
               const SizedBox(height: AppSpacing.m),
               TextField(
                 controller: controller,
@@ -83,12 +136,10 @@ class _CounterReviewsScreenState extends State<CounterReviewsScreen> {
               ElevatedButton(
                 onPressed: () {
                   // Don't post empty counter reviews.
-                  if (controller.text.trim().isEmpty) return;
-                  // TODO(3.2): save a CounterReview with ReviewService, then
-                  // show "Counter review posted". The list below updates by
-                  // itself once it is saved.
+                  final String text = controller.text.trim();
+                  if (text.isEmpty) return;
                   Navigator.pop(sheetContext);
-                  _showMessage('Counter reviews are not saved yet.');
+                  _postCounter(review, text);
                 },
                 child: const Text('Post Counter Review'),
               ),
@@ -101,73 +152,112 @@ class _CounterReviewsScreenState extends State<CounterReviewsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final Review review = widget.review;
     final String? uid = context.select<AuthProvider?, String?>(
       (AuthProvider? auth) => auth?.currentUid,
     );
 
-    return Scaffold(
-      appBar: AppBar(
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back),
-          tooltip: 'Back',
-          onPressed: () => Navigator.maybePop(context),
-        ),
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            const Text('Counter Reviews', style: AppText.title),
-            Text('on ${review.username}\'s review', style: AppText.caption),
-          ],
-        ),
-      ),
+    return StreamBuilder<Review?>(
+      stream: _reviewStream,
+      builder: (BuildContext context, AsyncSnapshot<Review?> reviewSnapshot) {
+        final bool reviewLoaded =
+            reviewSnapshot.connectionState != ConnectionState.waiting;
+        final bool deleted = reviewLoaded &&
+            !reviewSnapshot.hasError &&
+            reviewSnapshot.data == null;
+        final Review? review =
+            deleted ? null : (reviewSnapshot.data ?? widget.initialReview);
 
-      // Original review first, then the list of counter reviews.
-      body: StreamBuilder<List<CounterReview>>(
-        stream: _countersStream,
-        builder:
-            (
+        return Scaffold(
+          appBar: AppBar(
+            leading: IconButton(
+              icon: const Icon(Icons.arrow_back),
+              tooltip: 'Back',
+              onPressed: () => Navigator.maybePop(context),
+            ),
+            title: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                const Text('Counter Reviews', style: AppText.title),
+                Text(
+                  deleted
+                      ? 'on a deleted review'
+                      : 'on ${widget.reviewUsername}\'s review',
+                  style: AppText.caption,
+                ),
+              ],
+            ),
+          ),
+
+          // Original review first, then the list of counter reviews.
+          body: StreamBuilder<List<CounterReview>>(
+            stream: _countersStream,
+            builder: (
               BuildContext context,
               AsyncSnapshot<List<CounterReview>> snapshot,
             ) {
               return ListView(
                 padding: const EdgeInsets.all(AppSpacing.m),
                 children: <Widget>[
-                  _OriginalReviewCard(
-                    review: review,
-                    onChallenge: _openChallengeSheet,
+                  _buildOriginal(
+                    review,
+                    deleted: deleted,
+                    failed: reviewSnapshot.hasError,
                   ),
                   const SizedBox(height: AppSpacing.l),
                   _buildCounters(snapshot, uid),
                 ],
               );
             },
-      ),
-
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: 0,
-        onDestinationSelected: (int index) {
-          // Profile opens on top, Home goes back to the first screen.
-          if (index == 1) {
-            Navigator.push(
-              context,
-              MaterialPageRoute<void>(builder: (_) => const ProfileScreen()),
-            );
-          } else {
-            Navigator.popUntil(
-              context,
-              (Route<dynamic> route) => route.isFirst,
-            );
-          }
-        },
-        destinations: const <Widget>[
-          NavigationDestination(icon: Icon(Icons.home_outlined), label: 'Home'),
-          NavigationDestination(
-            icon: Icon(Icons.person_outline),
-            label: 'Profile',
           ),
-        ],
-      ),
+
+          bottomNavigationBar: NavigationBar(
+            selectedIndex: 0,
+            onDestinationSelected: (int index) {
+              // Profile opens on top, Home goes back to the first screen.
+              if (index == 1) {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(
+                    builder: (_) => const ProfileScreen(),
+                  ),
+                );
+              } else {
+                Navigator.popUntil(
+                  context,
+                  (Route<dynamic> route) => route.isFirst,
+                );
+              }
+            },
+            destinations: const <Widget>[
+              NavigationDestination(
+                icon: Icon(Icons.home_outlined),
+                label: 'Home',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.person_outline),
+                label: 'Profile',
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildOriginal(
+    Review? review, {
+    required bool deleted,
+    required bool failed,
+  }) {
+    if (deleted) return const _DeletedReviewCard();
+    if (review == null) {
+      return failed
+          ? const DataStatus.error('Could not load the review.')
+          : const DataStatus.loading();
+    }
+    return _OriginalReviewCard(
+      review: review,
+      onChallenge: () => _openChallengeSheet(review),
     );
   }
 
@@ -259,6 +349,48 @@ class _OriginalReviewCard extends StatelessWidget {
               label: 'Challenge',
               outlined: true,
               onTap: onChallenge,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DeletedReviewCard extends StatelessWidget {
+  const _DeletedReviewCard();
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.l),
+        side: const BorderSide(color: AppColors.border),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.m),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            const Text('ORIGINAL REVIEW', style: AppText.caption),
+            const SizedBox(height: AppSpacing.s),
+            Row(
+              children: <Widget>[
+                const Icon(
+                  Icons.delete_outline,
+                  color: AppColors.textSecondary,
+                ),
+                const SizedBox(width: AppSpacing.s),
+                Text(
+                  '[deleted]',
+                  style: AppText.title.copyWith(color: AppColors.textSecondary),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.s),
+            const Text(
+              'The author deleted this review.',
+              style: AppText.bodySecondary,
             ),
           ],
         ),
