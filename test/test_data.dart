@@ -145,8 +145,9 @@ class FakeMovieService extends MovieService {
   }
 }
 
-/// Returns fixed lists instead of reading Firestore. With [fail] set, every
-/// stream sends an error, to test the error messages.
+/// Returns fixed lists instead of reading Firestore, and records writes in
+/// [writes] instead of saving them. With [fail] set every stream sends an
+/// error, and with [failWrites] every write fails, to test the error messages.
 class FakeReviewService extends ReviewService {
   FakeReviewService({
     List<Review>? reviews,
@@ -187,6 +188,59 @@ class FakeReviewService extends ReviewService {
   @override
   Stream<List<CounterReview>> watchCounterReviewsByUser(String userId) =>
       _emit(counterReviews.where((CounterReview c) => c.userId == userId));
+
+  @override
+  Stream<Review?> watchReview(String reviewId) {
+    if (fail) return Stream<Review?>.error(Exception('Firestore is offline'));
+    final Iterable<Review> found =
+        reviews.where((Review r) => r.id == reviewId);
+    return Stream<Review?>.value(found.isEmpty ? null : found.first);
+  }
+
+  // ---- writes: recorded instead of sent to Firestore
+
+  /// Every write the screens asked for, in order, e.g. "save inception_u2".
+  final List<String> writes = <String>[];
+
+  /// When true, every write fails the same way the real service does.
+  bool failWrites = false;
+
+  Future<void> _record(String entry) async {
+    if (failWrites) {
+      throw const ReviewServiceException('Could not save. Please try again.');
+    }
+    writes.add(entry);
+  }
+
+  @override
+  Future<void> saveReview(Review review) => _record('save ${review.id}');
+
+  @override
+  Future<void> deleteReview(Review review) => _record('delete ${review.id}');
+
+  @override
+  Future<void> toggleReviewLike(Review review, String uid) =>
+      _record('like ${review.id}');
+
+  @override
+  Future<void> toggleReviewDislike(Review review, String uid) =>
+      _record('dislike ${review.id}');
+
+  @override
+  Future<void> addCounterReview(CounterReview counter) =>
+      _record('counter on ${counter.reviewId}');
+
+  @override
+  Future<void> deleteCounterReview(CounterReview counter) =>
+      _record('delete ${counter.id}');
+
+  @override
+  Future<void> toggleCounterLike(CounterReview counter, String uid) =>
+      _record('like ${counter.id}');
+
+  @override
+  Future<void> toggleCounterDislike(CounterReview counter, String uid) =>
+      _record('dislike ${counter.id}');
 }
 
 /// An [AuthProvider] that is already signed in as [user], without Firebase.

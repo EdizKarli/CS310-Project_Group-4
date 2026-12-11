@@ -60,7 +60,8 @@ void main() {
     expect(find.text('Action'), findsOneWidget);
     expect(find.text('SUMMARY'), findsOneWidget);
     expect(find.textContaining('plant one'), findsOneWidget);
-    expect(find.text('Write a Review'), findsOneWidget);
+    // username02 already reviewed Inception, so the button edits that review.
+    expect(find.text('Edit Your Review'), findsOneWidget);
   });
 
   testWidgets('Header counts come from the loaded reviews', (
@@ -138,13 +139,85 @@ void main() {
     expect(find.text('username03'), findsOneWidget);
   });
 
-  testWidgets('Write a Review opens the form', (WidgetTester tester) async {
+  testWidgets('Write a Review opens an empty form', (
+    WidgetTester tester,
+  ) async {
     setScreenSize(tester, const Size(412, 915));
-    await pumpDetail(tester);
+    // Without username02's review, so they have not reviewed Inception yet.
+    await pumpDetail(
+      tester,
+      service: FakeReviewService(
+        reviews: testReviews.where((Review r) => r.userId != 'u2').toList(),
+      ),
+    );
 
     await tester.tap(find.text('Write a Review'));
     await tester.pumpAndSettle();
     expect(find.byType(WriteReviewScreen), findsOneWidget);
+    expect(find.text('Post Review'), findsOneWidget);
+    expect(find.text('Tap a number to rate the movie.'), findsOneWidget);
+  });
+
+  testWidgets('Edit Your Review opens the form filled in', (
+    WidgetTester tester,
+  ) async {
+    setScreenSize(tester, const Size(412, 915));
+    await pumpDetail(tester);
+
+    await tester.tap(find.text('Edit Your Review'));
+    await tester.pumpAndSettle();
+    expect(find.byType(WriteReviewScreen), findsOneWidget);
+    expect(find.text('Selected: 4/10 · Bad'), findsOneWidget);
+    expect(find.text('Save Changes'), findsOneWidget);
+  });
+
+  testWidgets('Like is saved with the review service', (
+    WidgetTester tester,
+  ) async {
+    setScreenSize(tester, const Size(412, 915));
+    final FakeReviewService service = FakeReviewService();
+    await pumpDetail(tester, service: service);
+
+    await scrollTo(tester, find.text('Like 12'));
+    await tester.tap(find.text('Like 12'));
+    await tester.pumpAndSettle();
+    expect(service.writes, <String>['like inception_u1']);
+  });
+
+  testWidgets('Delete asks first, then deletes the own review', (
+    WidgetTester tester,
+  ) async {
+    setScreenSize(tester, const Size(412, 915));
+    final FakeReviewService service = FakeReviewService();
+    await pumpDetail(tester, service: service);
+
+    await scrollTo(tester, find.text('Delete'));
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+    expect(find.text('Delete this review?'), findsOneWidget);
+
+    await tester.tap(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.text('Delete'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(service.writes, <String>['delete inception_u2']);
+    expect(find.text('Review deleted'), findsOneWidget);
+  });
+
+  testWidgets('Shows an error when a like cannot be saved', (
+    WidgetTester tester,
+  ) async {
+    setScreenSize(tester, const Size(412, 915));
+    final FakeReviewService service = FakeReviewService()..failWrites = true;
+    await pumpDetail(tester, service: service);
+
+    await scrollTo(tester, find.text('Like 12'));
+    await tester.tap(find.text('Like 12'));
+    await tester.pumpAndSettle();
+    expect(find.text('Could not save. Please try again.'), findsOneWidget);
   });
 
   // Small, medium and large phones in portrait mode.
