@@ -64,7 +64,7 @@ Film enthusiasts and casual moviegoers who want to read balanced viewpoints inst
 
 | # | Screen | What it does |
 |---|--------|--------------|
-| 1 | Login | Log in with an email or @handle and a password. Links to Sign Up and Forgot Password. |
+| 1 | Login | Log in with your email and password. Links to Sign Up and Forgot Password. |
 | 2 | Sign Up | Create an account with a handle, an email and a password. |
 | 3 | Forgot Password | Ask for a password reset link by email. |
 | 4 | Home / Discover | The main hub: search bar, quick-access tiles, Trending Now, Hot Debates and All Movies. |
