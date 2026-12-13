@@ -54,35 +54,35 @@ Film enthusiasts and casual moviegoers who want to read balanced viewpoints inst
 ### Key features
 
 - **Discover movies** – Trending Now, Hot Debates and a sortable list of all movies on the Home screen.
-- **Search and filter** – search by title, year or rating, and filter the results by year, rating and genre.
+- **Search and filter** – search by title, year, genre or minimum rating, and filter the results by year, rating and genre.
 - **Reviews** – read reviews with a 1–10 rating, like or dislike them, and sort them.
 - **Counter-reviews** – challenge any review with a counter-review, one level deep.
-- **Write a review** – rate a movie from 1 to 10 and write a review of 20–500 characters.
-- **Profile** – see your stats, your reviews and your counter-reviews, and delete them.
+- **Write a review** – rate a movie from 1 to 10 and write a review of up to 500 characters. You can edit your review later.
+- **Profile** – see your stats, your reviews and your counter-reviews, edit your reviews and delete your reviews or counter-reviews.
 
 ## Screens
 
 | # | Screen | What it does |
 |---|--------|--------------|
-| 1 | Login | Log in with an email or @handle and a password. Links to Sign Up and Forgot Password. |
-| 2 | Sign Up | Create an account with a handle, an email and a password. |
+| 1 | Login | Log in with your email and password. Links to Sign Up and Forgot Password. |
+| 2 | Sign Up | Create an account with a unique handle, an email and a password (at least 6 characters). |
 | 3 | Forgot Password | Ask for a password reset link by email. |
 | 4 | Home / Discover | The main hub: search bar, quick-access tiles, Trending Now, Hot Debates and All Movies. |
 | 5 | Search Results | Movies that match a search, with Year, Rating and Genre filters and a sort option. |
-| 6 | Movie Detail | Poster, year, genres, average rating, summary and the top reviews of one movie. |
-| 7 | Reviews | All reviews of a movie, with Like, Dislike, Counter Reviews and Challenge buttons. |
+| 6 | Movie Detail | Poster, year, genres, average rating, summary and the top reviews of one movie. Write, edit or delete your own review. |
+| 7 | Reviews | All reviews of a movie, with a sort option (remembered after restart) and Like, Dislike, Counter Reviews and Challenge buttons. |
 | 8 | Counter Reviews | The original review at the top and all of its counter-reviews below it. |
-| 9 | Write Review | A form with a 1–10 rating and the review text, inline errors and a confirmation dialog. |
-| 10 | Profile | Your stats, your reviews and counter-reviews (with Delete), and Log Out. |
+| 9 | Write Review | A form to write a new review or edit your own: a 1–10 rating, the review text (up to 500 characters), inline errors and a confirmation dialog. |
+| 10 | Profile | Your stats, your reviews (with Edit and Delete), your counter-reviews (with Delete), and Log Out. |
 
 ### Navigation flow
 
-1. The app opens on **Login**. New users go to **Sign Up**.
+1. When the app opens, a signed-in user goes straight to **Home**. Everyone else sees **Login**, and new users go to **Sign Up**.
 2. After logging in or signing up, the user lands on **Home**.
 3. From Home, the user searches for a movie (→ **Search Results**) or taps a movie (→ **Movie Detail**).
-4. On Movie Detail, the user reads the top reviews or taps **Write a Review**.
+4. On Movie Detail, the user reads the top reviews, opens all **Reviews**, or taps **Write a Review** (or edits their own review).
 5. Any review can be challenged from **Reviews** or **Counter Reviews**.
-6. The bottom bar switches between **Home** and **Profile**. **Log Out** on Profile goes back to Login.
+6. The bottom bar switches between **Home** and **Profile**. **Log Out** on Profile goes back to Login, and the back button cannot reopen the app's screens.
 
 ## Getting Started
 
@@ -133,7 +133,7 @@ The app uses Firebase Authentication (email and password) and these Cloud Firest
 
 | Collection | What it stores |
 |------------|----------------|
-| `users` | One profile per user (`users/{uid}`): user handle, email and join date |
+| `users` | One profile per user (`users/{uid}`): user handle (plus a lower-case copy, used to keep handles unique), email and join date |
 | `movies` | The movies with title, year, genres, poster URL, summary and the review / rating / debate counts |
 | `reviews` | One review per user per movie (ID `movieId_uid`): rating, text, likes and dislikes |
 | `counterReviews` | Counter-reviews, linked to the review they challenge and to their author's ID |
@@ -166,14 +166,16 @@ flutter analyze   # check the code for problems
 
 ```
 lib/
-├── main.dart     # App entry point – starts Firebase, creates the providers and opens Login or Home
-├── models/       # Data classes (Movie, Review, CounterReview, AppUser) with fromMap/toMap
-├── providers/    # Shared app state with Provider (auth, movies, the user's own reviews)
-├── screens/      # One file per screen, e.g. home_screen.dart
-├── services/     # Firestore and Firebase Auth access (no widget talks to Firebase directly)
-├── utils/        # Shared design files: app_colors.dart, app_styles.dart, app_theme.dart
-└── widgets/      # Reusable widgets: movie cards, review buttons, chips, bottom navigation
-test/             # Widget tests
+├── main.dart              # App entry point – starts Firebase, creates the providers and opens Login or Home
+├── firebase_options.dart  # Firebase settings for the Android app
+├── seed_movies.dart       # Run once to add the demo movies to an empty Firebase project
+├── models/                # Data classes (Movie, Review, CounterReview, AppUser) with fromMap/toMap and fromJson/toJson
+├── providers/             # Shared app state with Provider (auth, movies, the user's own reviews)
+├── screens/               # One file per screen, e.g. home_screen.dart
+├── services/              # Firestore, Firebase Auth and Shared Preferences access (no widget talks to them directly)
+├── utils/                 # Shared design files: app_colors.dart, app_styles.dart, app_theme.dart
+└── widgets/               # Reusable widgets: movie cards, review buttons, chips, bottom navigation
+test/                      # Widget, model and provider tests (with fake services)
 ```
 
 ### Design rules
@@ -191,12 +193,13 @@ Shared app state is managed with **Provider**. All providers are created once in
 | `AuthProvider` | The signed-in user, login / sign-up / logout and their errors | AuthGate, Login, Sign Up, Forgot Password, Profile |
 | `MovieProvider` | The movie list from Firestore, with loading and error state | Home, Search Results, Movie Detail |
 | `UserReviewsProvider` | The signed-in user's own reviews and counter-reviews, and their like total | Profile |
-| `ReviewService` | Firestore access for reviews and counter-reviews | Movie Detail, Reviews, Counter Reviews, Home (Hot Debates) |
+| `ReviewService` | Firestore access for reviews and counter-reviews | Movie Detail, Reviews, Counter Reviews, Write Review, Profile, Home (Hot Debates) |
 
 - `MovieProvider` and `UserReviewsProvider` are `ChangeNotifierProxyProvider`s that depend on `AuthProvider`. When the user logs in they start listening to Firestore; on logout their lists are cleared, so the next user never sees the previous user's data.
 - The lists listen to Firestore snapshots, so a change made on one screen (for example a new review) shows up on every other screen right away, without a manual refresh.
 - Every screen that loads data shows a spinner while loading, a message when there is no data and an error message when loading fails.
 - `setState` is only used for state that belongs to one screen, such as the selected tab, a filter or a form field.
+- The sort order on Home and on Reviews is saved with Shared Preferences (`SettingsService`) and restored when the app is reopened.
 
 ### How we work
 
