@@ -65,7 +65,7 @@ Film enthusiasts and casual moviegoers who want to read balanced viewpoints inst
 | # | Screen | What it does |
 |---|--------|--------------|
 | 1 | Login | Log in with your email and password. Links to Sign Up and Forgot Password. |
-| 2 | Sign Up | Create an account with a handle, an email and a password. |
+| 2 | Sign Up | Create an account with a unique handle, an email and a password (at least 6 characters). |
 | 3 | Forgot Password | Ask for a password reset link by email. |
 | 4 | Home / Discover | The main hub: search bar, quick-access tiles, Trending Now, Hot Debates and All Movies. |
 | 5 | Search Results | Movies that match a search, with Year, Rating and Genre filters and a sort option. |
@@ -133,7 +133,7 @@ The app uses Firebase Authentication (email and password) and these Cloud Firest
 
 | Collection | What it stores |
 |------------|----------------|
-| `users` | One profile per user (`users/{uid}`): user handle, email and join date |
+| `users` | One profile per user (`users/{uid}`): user handle (plus a lower-case copy, used to keep handles unique), email and join date |
 | `movies` | The movies with title, year, genres, poster URL, summary and the review / rating / debate counts |
 | `reviews` | One review per user per movie (ID `movieId_uid`): rating, text, likes and dislikes |
 | `counterReviews` | Counter-reviews, linked to the review they challenge and to their author's ID |
