@@ -166,14 +166,16 @@ flutter analyze   # check the code for problems
 
 ```
 lib/
-├── main.dart     # App entry point – starts Firebase, creates the providers and opens Login or Home
-├── models/       # Data classes (Movie, Review, CounterReview, AppUser) with fromMap/toMap
-├── providers/    # Shared app state with Provider (auth, movies, the user's own reviews)
-├── screens/      # One file per screen, e.g. home_screen.dart
-├── services/     # Firestore and Firebase Auth access (no widget talks to Firebase directly)
-├── utils/        # Shared design files: app_colors.dart, app_styles.dart, app_theme.dart
-└── widgets/      # Reusable widgets: movie cards, review buttons, chips, bottom navigation
-test/             # Widget tests
+├── main.dart              # App entry point – starts Firebase, creates the providers and opens Login or Home
+├── firebase_options.dart  # Firebase settings for the Android app
+├── seed_movies.dart       # Run once to add the demo movies to an empty Firebase project
+├── models/                # Data classes (Movie, Review, CounterReview, AppUser) with fromMap/toMap and fromJson/toJson
+├── providers/             # Shared app state with Provider (auth, movies, the user's own reviews)
+├── screens/               # One file per screen, e.g. home_screen.dart
+├── services/              # Firestore, Firebase Auth and Shared Preferences access (no widget talks to them directly)
+├── utils/                 # Shared design files: app_colors.dart, app_styles.dart, app_theme.dart
+└── widgets/               # Reusable widgets: movie cards, review buttons, chips, bottom navigation
+test/                      # Widget, model and provider tests (with fake services)
 ```
 
 ### Design rules
