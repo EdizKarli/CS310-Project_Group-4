@@ -191,12 +191,13 @@ Shared app state is managed with **Provider**. All providers are created once in
 | `AuthProvider` | The signed-in user, login / sign-up / logout and their errors | AuthGate, Login, Sign Up, Forgot Password, Profile |
 | `MovieProvider` | The movie list from Firestore, with loading and error state | Home, Search Results, Movie Detail |
 | `UserReviewsProvider` | The signed-in user's own reviews and counter-reviews, and their like total | Profile |
-| `ReviewService` | Firestore access for reviews and counter-reviews | Movie Detail, Reviews, Counter Reviews, Home (Hot Debates) |
+| `ReviewService` | Firestore access for reviews and counter-reviews | Movie Detail, Reviews, Counter Reviews, Write Review, Profile, Home (Hot Debates) |
 
 - `MovieProvider` and `UserReviewsProvider` are `ChangeNotifierProxyProvider`s that depend on `AuthProvider`. When the user logs in they start listening to Firestore; on logout their lists are cleared, so the next user never sees the previous user's data.
 - The lists listen to Firestore snapshots, so a change made on one screen (for example a new review) shows up on every other screen right away, without a manual refresh.
 - Every screen that loads data shows a spinner while loading, a message when there is no data and an error message when loading fails.
 - `setState` is only used for state that belongs to one screen, such as the selected tab, a filter or a form field.
+- The sort order on Home and on Reviews is saved with Shared Preferences (`SettingsService`) and restored when the app is reopened.
 
 ### How we work
 
