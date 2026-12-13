@@ -79,6 +79,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
       return;
     }
 
+    // Nullable lookup allows SignUpScreen to run in isolated tests without MultiProvider.
     final AuthProvider? auth = context.read<AuthProvider?>();
     if (auth == null) {
       _openHome();
@@ -94,6 +95,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
     if (!mounted) return;
 
     if (ok) {
+      // Return to the root AuthGate, which now displays HomeScreen.
       if (Navigator.of(context).canPop()) {
         Navigator.of(context).popUntil((Route<dynamic> route) => route.isFirst);
       }
