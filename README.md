@@ -138,7 +138,7 @@ The app uses Firebase Authentication (email and password) and these Cloud Firest
 | `reviews` | One review per user per movie (ID `movieId_uid`): rating, text, likes and dislikes |
 | `counterReviews` | Counter-reviews, linked to the review they challenge and to their author's ID |
 
-The movies were added to Firestore by us. To fill an empty Firebase project with the same movies, run `flutter run -t lib/seed_movies.dart` once.
+The movies were added to Firestore by us, so nothing needs to be seeded to run the app. `lib/seed_movies.dart` was only used once to add them. 
 
 ### Logging in
 
