@@ -69,11 +69,11 @@ Film enthusiasts and casual moviegoers who want to read balanced viewpoints inst
 | 3 | Forgot Password | Ask for a password reset link by email. |
 | 4 | Home / Discover | The main hub: search bar, quick-access tiles, Trending Now, Hot Debates and All Movies. |
 | 5 | Search Results | Movies that match a search, with Year, Rating and Genre filters and a sort option. |
-| 6 | Movie Detail | Poster, year, genres, average rating, summary and the top reviews of one movie. |
-| 7 | Reviews | All reviews of a movie, with Like, Dislike, Counter Reviews and Challenge buttons. |
+| 6 | Movie Detail | Poster, year, genres, average rating, summary and the top reviews of one movie. Write, edit or delete your own review. |
+| 7 | Reviews | All reviews of a movie, with a sort option (remembered after restart) and Like, Dislike, Counter Reviews and Challenge buttons. |
 | 8 | Counter Reviews | The original review at the top and all of its counter-reviews below it. |
-| 9 | Write Review | A form with a 1–10 rating and the review text, inline errors and a confirmation dialog. |
-| 10 | Profile | Your stats, your reviews and counter-reviews (with Delete), and Log Out. |
+| 9 | Write Review | A form to write a new review or edit your own: a 1–10 rating, the review text (up to 500 characters), inline errors and a confirmation dialog. |
+| 10 | Profile | Your stats, your reviews (with Edit and Delete), your counter-reviews (with Delete), and Log Out. |
 
 ### Navigation flow
 
