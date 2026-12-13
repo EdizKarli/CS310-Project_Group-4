@@ -54,11 +54,11 @@ Film enthusiasts and casual moviegoers who want to read balanced viewpoints inst
 ### Key features
 
 - **Discover movies** – Trending Now, Hot Debates and a sortable list of all movies on the Home screen.
-- **Search and filter** – search by title, year or rating, and filter the results by year, rating and genre.
+- **Search and filter** – search by title, year, genre or minimum rating, and filter the results by year, rating and genre.
 - **Reviews** – read reviews with a 1–10 rating, like or dislike them, and sort them.
 - **Counter-reviews** – challenge any review with a counter-review, one level deep.
-- **Write a review** – rate a movie from 1 to 10 and write a review of 20–500 characters.
-- **Profile** – see your stats, your reviews and your counter-reviews, and delete them.
+- **Write a review** – rate a movie from 1 to 10 and write a review of up to 500 characters. You can edit your review later.
+- **Profile** – see your stats, your reviews and your counter-reviews, edit your reviews and delete your reviews or counter-reviews.
 
 ## Screens
 
