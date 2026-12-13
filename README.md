@@ -77,12 +77,12 @@ Film enthusiasts and casual moviegoers who want to read balanced viewpoints inst
 
 ### Navigation flow
 
-1. The app opens on **Login**. New users go to **Sign Up**.
+1. When the app opens, a signed-in user goes straight to **Home**. Everyone else sees **Login**, and new users go to **Sign Up**.
 2. After logging in or signing up, the user lands on **Home**.
 3. From Home, the user searches for a movie (→ **Search Results**) or taps a movie (→ **Movie Detail**).
-4. On Movie Detail, the user reads the top reviews or taps **Write a Review**.
+4. On Movie Detail, the user reads the top reviews, opens all **Reviews**, or taps **Write a Review** (or edits their own review).
 5. Any review can be challenged from **Reviews** or **Counter Reviews**.
-6. The bottom bar switches between **Home** and **Profile**. **Log Out** on Profile goes back to Login.
+6. The bottom bar switches between **Home** and **Profile**. **Log Out** on Profile goes back to Login, and the back button cannot reopen the app's screens.
 
 ## Getting Started
 
