@@ -7,6 +7,7 @@ import '../utils/app_styles.dart';
 import '../widgets/auth_components.dart';
 import 'login_screen.dart';
 
+/// Screen where users request a Firebase password-reset email.
 class ForgotPasswordScreen extends StatefulWidget {
   const ForgotPasswordScreen({
     super.key,
@@ -60,9 +61,11 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     }
 
     final String email = _emailController.text.trim();
+    // Nullable lookup keeps isolated widget tests working without MultiProvider.
     final AuthProvider? auth = context.read<AuthProvider?>();
     if (auth != null) {
       final bool ok = await auth.sendPasswordResetEmail(email: email);
+      // Avoid touching state or ScaffoldMessenger if the user navigated away.
       if (!mounted) return;
       if (!ok) {
         setState(() {

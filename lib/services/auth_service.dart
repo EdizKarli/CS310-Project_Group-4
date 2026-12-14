@@ -16,6 +16,8 @@ class AuthServiceException implements Exception {
 /// Handles all Firebase Authentication and user-profile Firestore calls so UI
 /// widgets and providers never talk to Firebase directly.
 class AuthService {
+  /// Creates an [AuthService], defaulting to the global Firebase instances
+  /// while allowing optional overrides for testing.
   AuthService({
     FirebaseAuth? auth,
     FirebaseFirestore? firestore,
@@ -56,9 +58,13 @@ class AuthService {
 
     final String cleanHandle = AppUser.normalizeHandle(handle);
     final String trimmedEmail = email.trim();
+    // Track the newly created Auth user so we can roll it back if handle checks
+    // or Firestore profile writes fail.
     User? createdUser;
 
     try {
+      // Create the Firebase Auth account first so the Firestore uniqueness query
+      // runs as an authenticated user under security rules.
       final UserCredential credential =
           await _auth.createUserWithEmailAndPassword(
         email: trimmedEmail,
@@ -72,6 +78,7 @@ class AuthService {
         );
       }
 
+      // Enforce case-insensitive handle uniqueness via `handleLower`.
       final QuerySnapshot<Map<String, dynamic>> existingHandle = await _users
           .where('handleLower', isEqualTo: cleanHandle.toLowerCase())
           .limit(1)
@@ -94,6 +101,7 @@ class AuthService {
         createdAt: DateTime.now(),
       );
 
+      // Persist the user profile under `users/{uid}` for profile & uniqueness lookups.
       await _users.doc(createdUser.uid).set(appUser.toMap());
       return appUser;
     } on FirebaseAuthException catch (e) {
@@ -116,6 +124,8 @@ class AuthService {
     }
   }
 
+  /// Deletes a newly created Firebase Auth user if sign-up fails before the
+  /// Firestore profile is saved, falling back to sign-out if deletion fails.
   Future<void> _rollbackCreatedUser(User user) async {
     try {
       await user.delete();
@@ -193,6 +203,8 @@ class AuthService {
     }
   }
 
+  /// Fetches `users/{uid}` from Firestore, or builds and backfills a fallback
+  /// [AppUser] if the Firebase Auth account has no profile document yet.
   Future<AppUser> _loadOrCreateUserProfile(User user) async {
     final DocumentSnapshot<Map<String, dynamic>> doc =
         await _users.doc(user.uid).get();
@@ -223,6 +235,8 @@ class AuthService {
     return fallback;
   }
 
+  /// Maps Firebase Auth error codes (including newer `invalid-credential`)
+  /// into readable messages for the UI.
   String _mapAuthError(FirebaseAuthException e) {
     switch (e.code) {
       case 'invalid-email':

@@ -128,6 +128,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
     // Stop here if the user tapped Cancel.
     if (confirmed != true || !mounted) return;
 
+    // Nullable lookup preserves standalone widget test navigation if no
+    // AuthProvider is mounted above ProfileScreen.
     final AuthProvider? auth = context.read<AuthProvider?>();
     if (auth == null) {
       Navigator.pushAndRemoveUntil(
@@ -153,6 +155,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // Read the active user from AuthProvider so profile info updates reactively.
     final AppUser? currentUser = context.select<AuthProvider?, AppUser?>(
       (AuthProvider? auth) => auth?.user,
     );
@@ -160,6 +163,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       (AuthProvider? auth) => auth?.isBusy ?? false,
     );
 
+    // Fall back to a placeholder handle only when rendered outside AuthGate.
     final String username = currentUser?.handle ?? 'cinedeb_user';
     final DateTime? joinDate = currentUser?.createdAt;
 

@@ -11,6 +11,8 @@ import '../services/auth_service.dart';
 class AuthProvider extends ChangeNotifier {
   AuthProvider({AuthService? authService}) {
     _authService = authService;
+    // Only subscribe to Firebase Auth when Firebase is initialized (keeps
+    // isolated widget tests working without calling Firebase.initializeApp).
     if (_authService != null || Firebase.apps.isNotEmpty) {
       _startAuthListener();
     } else {
@@ -23,6 +25,8 @@ class AuthProvider extends ChangeNotifier {
 
   StreamSubscription<User?>? _authSubscription;
   bool _disposed = false;
+  // Prevents `_onAuthStateChanged` from racing with active `signIn`/`signUp`/
+  // `signOut` calls (e.g. reading Firestore before profile creation or rollback).
   bool _isAuthActionInProgress = false;
 
   AppUser? _user;
@@ -30,14 +34,28 @@ class AuthProvider extends ChangeNotifier {
   bool _isBusy = false;
   String? _errorMessage;
 
+  /// Currently signed-in user profile, or `null` when signed out.
   AppUser? get user => _user;
+
+  /// True while checking the persisted Firebase session on app startup.
   bool get isInitializing => _isInitializing;
+
+  /// True while an auth request (login, sign up, reset, logout) is running.
   bool get isBusy => _isBusy;
+
+  /// Latest user-facing authentication error message, if any.
   String? get errorMessage => _errorMessage;
+
+  /// Whether a user is currently signed in.
   bool get isAuthenticated => _user != null;
 
+  /// Active user's handle without `@`, falling back to a default placeholder.
   String get currentHandle => _user?.handle ?? 'cinedeb_user';
+
+  /// Active user's handle formatted with a leading `@`.
   String get currentDisplayHandle => _user?.displayHandle ?? '@cinedeb_user';
+
+  /// Active Firebase user ID, or `null` when signed out.
   String? get currentUid => _user?.uid;
 
   void _startAuthListener() {
@@ -52,6 +70,7 @@ class AuthProvider extends ChangeNotifier {
   }
 
   Future<void> _onAuthStateChanged(User? firebaseUser) async {
+    // Let the active signIn/signUp/signOut method own `_user` until it finishes.
     if (_isAuthActionInProgress) return;
 
     if (firebaseUser == null) {
@@ -61,6 +80,7 @@ class AuthProvider extends ChangeNotifier {
       return;
     }
 
+    // Skip redundant Firestore fetches if this user's profile is already loaded.
     if (_user?.uid == firebaseUser.uid && !_isInitializing) {
       return;
     }
@@ -77,12 +97,15 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
+  /// Clears any stored error message and notifies listeners.
   void clearError() {
     if (_errorMessage == null) return;
     _errorMessage = null;
     _safeNotify();
   }
 
+  /// Signs in with email and password; returns `true` on success or `false`
+  /// with [errorMessage] populated on failure.
   Future<bool> signIn({
     required String email,
     required String password,
@@ -108,6 +131,7 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
+  /// Registers a new user with a unique `@handle`; returns `true` on success.
   Future<bool> signUp({
     required String handle,
     required String email,
@@ -138,6 +162,7 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
+  /// Sends a password reset email; returns `true` on success.
   Future<bool> sendPasswordResetEmail({required String email}) async {
     _isBusy = true;
     _errorMessage = null;
@@ -158,6 +183,7 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
+  /// Signs out the current user and clears cached profile state.
   Future<bool> signOut() async {
     _isBusy = true;
     _errorMessage = null;
@@ -181,6 +207,7 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
+  /// Guards `notifyListeners()` against async callbacks arriving after dispose.
   void _safeNotify() {
     if (!_disposed) {
       notifyListeners();

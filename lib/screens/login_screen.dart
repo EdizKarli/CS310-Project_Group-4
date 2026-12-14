@@ -9,6 +9,7 @@ import 'forgot_password_screen.dart';
 import 'home_screen.dart';
 import 'sign_up_screen.dart';
 
+/// Authentication entry screen where returning users sign in with email and password.
 class LoginScreen extends StatefulWidget {
   const LoginScreen({
     super.key,
@@ -45,6 +46,7 @@ class _LoginScreenState extends State<LoginScreen> {
       widget.onSignUpTap!();
       return;
     }
+    // Use `push` instead of `pushReplacement` so AuthGate remains at route.isFirst.
     Navigator.of(context).push(authFadeRoute(const SignUpScreen()));
   }
 
@@ -69,6 +71,8 @@ class _LoginScreenState extends State<LoginScreen> {
       return;
     }
 
+    // Read AuthProvider as nullable so isolated widget tests without Provider
+    // can still exercise the UI flow.
     final AuthProvider? auth = context.read<AuthProvider?>();
     if (auth == null) {
       Navigator.of(context).pushAndRemoveUntil(
@@ -83,9 +87,11 @@ class _LoginScreenState extends State<LoginScreen> {
       password: _passwordController.text,
     );
 
+    // Guard against using `context` if the screen was disposed while awaiting Firebase.
     if (!mounted) return;
 
     if (ok) {
+      // Collapse any pushed auth screens so the root AuthGate (Home) is shown.
       if (Navigator.of(context).canPop()) {
         Navigator.of(context).popUntil((Route<dynamic> route) => route.isFirst);
       }
@@ -99,6 +105,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // Only rebuild this screen when `isBusy` changes.
     final bool isBusy = context.select<AuthProvider?, bool>(
       (AuthProvider? auth) => auth?.isBusy ?? false,
     );

@@ -69,12 +69,15 @@ class AuthGate extends StatelessWidget {
   Widget build(BuildContext context) {
     final AuthProvider auth = context.watch<AuthProvider>();
 
+    // Wait for Firebase Auth to resolve any cached session from a previous run.
     if (auth.isInitializing) {
       return const Scaffold(
         body: Center(child: CircularProgressIndicator()),
       );
     }
 
+    // Signed-in users go straight to Home while AuthGate stays as the root
+    // route (`route.isFirst`) for bottom-nav and logout navigation.
     if (auth.isAuthenticated) {
       return HomeScreen(username: auth.currentHandle);
     }

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../utils/app_colors.dart';
 import '../utils/app_styles.dart';
 
+/// Identifies which authentication mode is currently active in [AuthModeSwitch].
 enum AuthMode { login, signUp }
 
 /// Smooth fade transition when switching between auth screens.
@@ -36,6 +37,8 @@ class AuthScreenShell extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       body: SafeArea(
+        // LayoutBuilder + minHeight + IntrinsicHeight lets Spacer push the
+        // footer to the bottom on tall phones while still scrolling with the keyboard.
         child: LayoutBuilder(
           builder: (BuildContext context, BoxConstraints constraints) {
             final double minHeight = (constraints.maxHeight - AppSpacing.m * 2)
@@ -47,6 +50,7 @@ class AuthScreenShell extends StatelessWidget {
               ),
               child: Align(
                 alignment: Alignment.topCenter,
+                // Cap width at 440px so auth forms stay centered on tablets.
                 child: ConstrainedBox(
                   constraints: BoxConstraints(
                     maxWidth: 440,
@@ -131,6 +135,7 @@ class AuthModeSwitch extends StatelessWidget {
       selected: <AuthMode>{selectedMode},
       onSelectionChanged: (Set<AuthMode> selection) {
         final AuthMode chosen = selection.first;
+        // Only trigger navigation when switching to the inactive segment.
         if (chosen != selectedMode) {
           onModeSelected(chosen);
         }
@@ -236,6 +241,7 @@ class BrandBadge extends StatelessWidget {
   }
 }
 
+/// Logo banner displayed at the top of each authentication screen.
 class _AuthHeroBanner extends StatelessWidget {
   const _AuthHeroBanner();
 

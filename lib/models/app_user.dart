@@ -13,9 +13,11 @@ class AppUser {
   /// when any field is missing, null, or has an unexpected type.
   factory AppUser.fromMap(String uid, Map<String, dynamic> map) {
     final String rawEmail = (map['email'] as String?)?.trim() ?? '';
+    // Support both `handle` and legacy `username` keys from older documents.
     final String rawHandle =
         (map['handle'] as String? ?? map['username'] as String? ?? '').trim();
 
+    // Fall back to the email prefix or a safe default if no handle is stored.
     final String cleanHandle = normalizeHandle(
       rawHandle.isNotEmpty
           ? rawHandle
@@ -25,6 +27,7 @@ class AppUser {
     );
 
     return AppUser(
+      // Prefer the Firestore document ID (`uid`), falling back to the map field.
       uid: uid.isNotEmpty ? uid : (map['uid'] as String? ?? ''),
       handle: cleanHandle,
       email: rawEmail,
@@ -37,9 +40,16 @@ class AppUser {
     return AppUser.fromMap(json['uid'] as String? ?? '', json);
   }
 
+  /// Firebase Authentication user ID (also used as the Firestore document ID).
   final String uid;
+
+  /// Normalized user handle stored without a leading `@`.
   final String handle;
+
+  /// Registered email address associated with this account.
   final String email;
+
+  /// Timestamp when the account was created.
   final DateTime createdAt;
 
   /// Handle formatted with a single leading `@` (e.g. `@cinedeb_user`).
@@ -60,6 +70,7 @@ class AppUser {
     return <String, dynamic>{
       'uid': uid,
       'handle': handle,
+      // Stored separately so Firestore can query handle uniqueness case-insensitively.
       'handleLower': handle.toLowerCase(),
       'email': email,
       'createdAt': Timestamp.fromDate(createdAt),
@@ -76,6 +87,7 @@ class AppUser {
     };
   }
 
+  /// Returns a copy of this [AppUser] with any provided fields replaced.
   AppUser copyWith({
     String? uid,
     String? handle,
@@ -90,6 +102,8 @@ class AppUser {
     );
   }
 
+  /// Parses Firestore `Timestamp`, `DateTime`, epoch milliseconds, or ISO
+  /// strings, falling back to `DateTime.now()` on missing or invalid values.
   static DateTime _parseDate(Object? value) {
     if (value is Timestamp) {
       return value.toDate();
