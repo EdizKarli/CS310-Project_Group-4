@@ -135,13 +135,15 @@ class FakeMovieService extends MovieService {
   int watchCount = 0;
 
   @override
-  Stream<List<Movie>> watchMovies() {
+  Stream<MovieListUpdate> watchMovies(String uid) {
     watchCount++;
-    if (neverLoads) return StreamController<List<Movie>>().stream;
+    if (neverLoads) return StreamController<MovieListUpdate>().stream;
     if (fail) {
-      return Stream<List<Movie>>.error(Exception('Firestore is offline'));
+      return Stream<MovieListUpdate>.error(Exception('Firestore is offline'));
     }
-    return Stream<List<Movie>>.value(List<Movie>.of(movies));
+    return Stream<MovieListUpdate>.value(
+      MovieListUpdate(movies: List<Movie>.of(movies)),
+    );
   }
 }
 
