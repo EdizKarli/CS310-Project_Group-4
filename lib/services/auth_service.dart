@@ -201,6 +201,14 @@ class AuthService {
         'Could not log out. Please try again.',
       );
     }
+    await _clearLocalCache();
+  }
+
+  Future<void> _clearLocalCache() async {
+    try {
+      await _firestore.terminate();
+      await _firestore.clearPersistence();
+    } catch (_) {}
   }
 
   /// Fetches `users/{uid}` from Firestore, or builds and backfills a fallback
