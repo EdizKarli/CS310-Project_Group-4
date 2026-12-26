@@ -207,9 +207,13 @@ class _WriteReviewScreenState extends State<WriteReviewScreen> {
     Navigator.pop(context, review);
   }
 
+  /// Whether the screen may close without asking. While a review is being
+  /// saved there is nothing to discard: the draft stays until the save works.
+  bool get _canLeave => _saving || !_hasChanges;
+
   // Asks before throwing away a half-written review.
   Future<void> _cancel() async {
-    if (!_hasChanges) {
+    if (_canLeave) {
       Navigator.pop(context);
       return;
     }
@@ -241,141 +245,149 @@ class _WriteReviewScreenState extends State<WriteReviewScreen> {
   Widget build(BuildContext context) {
     final Movie movie = widget.movie;
 
-    return Scaffold(
-      appBar: AppBar(
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back),
-          tooltip: 'Back',
-          onPressed: _cancel,
-        ),
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Text(
-              _isEditing ? 'Edit Your Review' : 'Write a Review',
-              style: AppText.title,
-            ),
-            Text(
-              movie.title,
-              style: AppText.caption,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ],
-        ),
-      ),
-      body: Form(
-        key: _formKey,
-        autovalidateMode: _triedToSubmit
-            ? AutovalidateMode.always
-            : AutovalidateMode.disabled,
-        child: ListView(
-          padding: const EdgeInsets.all(AppSpacing.m),
-          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          children: <Widget>[
-            _MovieSummaryRow(movie: movie),
-            const SizedBox(height: AppSpacing.m),
-            const Divider(height: 1),
-            const SizedBox(height: AppSpacing.l),
-
-            // Field 1: rating from 1 to 10
-            const AuthFieldHeader(
-              label: 'Your Rating*',
-              trailing: Text('*REQUIRED', style: AppText.overline),
-            ),
-            const SizedBox(height: AppSpacing.s),
-            FormField<int>(
-              key: _ratingKey,
-              initialValue: _rating,
-              validator: _validateRating,
-              builder: (FormFieldState<int> field) {
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    _RatingSelector(
-                      selected: field.value,
-                      hasError: field.hasError,
-                      onSelected: (int value) {
-                        field.didChange(value);
-                        setState(() => _rating = value);
-                        _saveDraft();
-                      },
-                    ),
-                    const SizedBox(height: AppSpacing.s),
-                    if (field.hasError)
-                      Text(
-                        field.errorText!,
-                        style: AppText.caption.copyWith(color: AppColors.error),
-                      )
-                    else
-                      Text(
-                        field.value == null
-                            ? 'Tap a number to rate the movie.'
-                            : 'Selected: ${field.value}/10 · '
-                                '${_ratingLabel(field.value!)}',
-                        style: AppText.caption,
-                      ),
-                  ],
-                );
-              },
-            ),
-            const SizedBox(height: AppSpacing.l),
-
-            // Field 2: review text
-            const AuthFieldHeader(
-              label: 'Your Review*',
-              trailing: Text('*REQUIRED', style: AppText.overline),
-            ),
-            const SizedBox(height: AppSpacing.s),
-            TextFormField(
-              controller: _textController,
-              minLines: 5,
-              maxLines: 8,
-              maxLength: WriteReviewScreen.maxLength,
-              keyboardType: TextInputType.multiline,
-              textCapitalization: TextCapitalization.sentences,
-              style: AppText.body,
-              decoration: const InputDecoration(
-                hintText: 'Share your thoughts about the movie...',
-                alignLabelWithHint: true,
+    // Also covers the phone's Back button and the back gesture.
+    return PopScope<Object?>(
+      canPop: _canLeave,
+      onPopInvokedWithResult: (bool didPop, Object? result) {
+        if (!didPop) _cancel();
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          leading: IconButton(
+            icon: const Icon(Icons.arrow_back),
+            tooltip: 'Back',
+            onPressed: _cancel,
+          ),
+          title: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                _isEditing ? 'Edit Your Review' : 'Write a Review',
+                style: AppText.title,
               ),
-              onChanged: (_) {
-                setState(() {});
-                _saveDraft();
-              },
-              validator: _validateText,
-            ),
-            const SizedBox(height: AppSpacing.l),
-
-            ElevatedButton(
-              onPressed: _saving ? null : _submit,
-              child: _saving
-                  ? const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: AppColors.white,
-                      ),
-                    )
-                  : Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: <Widget>[
-                        Text(_isEditing ? 'Save Changes' : 'Post Review'),
-                        const SizedBox(width: AppSpacing.s),
-                        const Icon(Icons.arrow_forward_rounded, size: 18),
-                      ],
-                    ),
-            ),
-            const SizedBox(height: AppSpacing.s),
-            OutlinedButton(
-              onPressed: _cancel,
-              child: const Text('Cancel'),
-            ),
-          ],
+              Text(
+                movie.title,
+                style: AppText.caption,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ],
+          ),
         ),
+        body: Form(
+          key: _formKey,
+          autovalidateMode: _triedToSubmit
+              ? AutovalidateMode.always
+              : AutovalidateMode.disabled,
+          child: ListView(
+            padding: const EdgeInsets.all(AppSpacing.m),
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            children: <Widget>[
+              _MovieSummaryRow(movie: movie),
+              const SizedBox(height: AppSpacing.m),
+              const Divider(height: 1),
+              const SizedBox(height: AppSpacing.l),
+
+              // Field 1: rating from 1 to 10
+              const AuthFieldHeader(
+                label: 'Your Rating*',
+                trailing: Text('*REQUIRED', style: AppText.overline),
+              ),
+              const SizedBox(height: AppSpacing.s),
+              FormField<int>(
+                key: _ratingKey,
+                initialValue: _rating,
+                validator: _validateRating,
+                builder: (FormFieldState<int> field) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      _RatingSelector(
+                        selected: field.value,
+                        hasError: field.hasError,
+                        onSelected: (int value) {
+                          field.didChange(value);
+                          setState(() => _rating = value);
+                          _saveDraft();
+                        },
+                      ),
+                      const SizedBox(height: AppSpacing.s),
+                      if (field.hasError)
+                        Text(
+                          field.errorText!,
+                          style: AppText.caption
+                              .copyWith(color: AppColors.error),
+                        )
+                      else
+                        Text(
+                          field.value == null
+                              ? 'Tap a number to rate the movie.'
+                              : 'Selected: ${field.value}/10 · '
+                                  '${_ratingLabel(field.value!)}',
+                          style: AppText.caption,
+                        ),
+                    ],
+                  );
+                },
+              ),
+              const SizedBox(height: AppSpacing.l),
+
+              // Field 2: review text
+              const AuthFieldHeader(
+                label: 'Your Review*',
+                trailing: Text('*REQUIRED', style: AppText.overline),
+              ),
+              const SizedBox(height: AppSpacing.s),
+              TextFormField(
+                controller: _textController,
+                minLines: 5,
+                maxLines: 8,
+                maxLength: WriteReviewScreen.maxLength,
+                keyboardType: TextInputType.multiline,
+                textCapitalization: TextCapitalization.sentences,
+                style: AppText.body,
+                decoration: const InputDecoration(
+                  hintText: 'Share your thoughts about the movie...',
+                  alignLabelWithHint: true,
+                ),
+                onChanged: (_) {
+                  setState(() {});
+                  _saveDraft();
+                },
+                validator: _validateText,
+              ),
+              const SizedBox(height: AppSpacing.l),
+
+              ElevatedButton(
+                onPressed: _saving ? null : _submit,
+                child: _saving
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: AppColors.white,
+                        ),
+                      )
+                    : Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: <Widget>[
+                          Text(_isEditing ? 'Save Changes' : 'Post Review'),
+                          const SizedBox(width: AppSpacing.s),
+                          const Icon(Icons.arrow_forward_rounded, size: 18),
+                        ],
+                      ),
+              ),
+              const SizedBox(height: AppSpacing.s),
+              OutlinedButton(
+                onPressed: _cancel,
+                child: const Text('Cancel'),
+              ),
+            ],
+          ),
+        ),
+        bottomNavigationBar: const AppBottomNav(),
       ),
-      bottomNavigationBar: const AppBottomNav(),
     );
   }
 }
