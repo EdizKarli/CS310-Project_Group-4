@@ -4,6 +4,7 @@ import 'package:cinedeb/screens/write_review_screen.dart';
 import 'package:cinedeb/utils/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'test_data.dart';
 
@@ -20,6 +21,9 @@ void main() {
 
   // The fake service the screen saves to; it records every write.
   late FakeReviewService service;
+
+  // Drafts are saved with Shared Preferences; every test starts with none.
+  setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
 
   Widget buildTestApp({Review? editing}) {
     result = null;

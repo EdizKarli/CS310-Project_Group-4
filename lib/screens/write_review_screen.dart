@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../models/movie.dart';
 import '../models/review.dart';
 import '../providers/auth_provider.dart';
+import '../services/draft_service.dart';
 import '../services/review_service.dart';
 import '../utils/app_colors.dart';
 import '../utils/app_styles.dart';
@@ -16,6 +17,9 @@ import '../widgets/movie_widgets.dart';
 ///
 /// Both fields show their errors under them. After a valid submission a
 /// confirmation dialog is shown, and the screen closes with the new [Review].
+///
+/// What the user enters is saved on the phone as a draft, and filled in again
+/// the next time the screen opens. Posting or discarding deletes the draft.
 class WriteReviewScreen extends StatefulWidget {
   const WriteReviewScreen({
     super.key,
@@ -34,6 +38,9 @@ class WriteReviewScreen extends StatefulWidget {
 
 class _WriteReviewScreenState extends State<WriteReviewScreen> {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
+  final GlobalKey<FormFieldState<int>> _ratingKey =
+      GlobalKey<FormFieldState<int>>();
+  final DraftService _drafts = DraftService();
   late final TextEditingController _textController = TextEditingController(
     text: widget.existingReview?.text ?? '',
   );
@@ -44,6 +51,9 @@ class _WriteReviewScreenState extends State<WriteReviewScreen> {
   /// Errors are only shown after the first tap on "Post Review".
   bool _triedToSubmit = false;
 
+  /// Drafts are saved per user, so there are none without a signed-in user.
+  late final String? _userId = context.read<AuthProvider?>()?.currentUid;
+
   bool get _isEditing => widget.existingReview != null;
 
   bool get _hasChanges {
@@ -52,6 +62,51 @@ class _WriteReviewScreenState extends State<WriteReviewScreen> {
       return _rating != null || _textController.text.trim().isNotEmpty;
     }
     return _rating != old.rating || _textController.text.trim() != old.text;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _restoreDraft();
+  }
+
+  Future<void> _restoreDraft() async {
+    final String? userId = _userId;
+    if (userId == null) return;
+
+    final ReviewDraft? draft = await _drafts.loadDraft(
+      userId: userId,
+      movieId: widget.movie.id,
+    );
+    // Never replace something the user has already typed.
+    if (draft == null || !mounted || _hasChanges) return;
+
+    setState(() {
+      _rating = draft.rating;
+      _textController.text = draft.text;
+    });
+    _ratingKey.currentState?.didChange(draft.rating);
+    // The draft can be the same as the review that is being edited.
+    if (_hasChanges) _showMessage('Your unfinished review was restored.');
+  }
+
+  /// Called after every change. Without changes there is nothing to keep.
+  Future<void> _saveDraft() async {
+    final String? userId = _userId;
+    if (userId == null) return;
+    if (!_hasChanges) return _deleteDraft();
+
+    await _drafts.saveDraft(
+      userId: userId,
+      movieId: widget.movie.id,
+      draft: ReviewDraft(rating: _rating, text: _textController.text),
+    );
+  }
+
+  Future<void> _deleteDraft() async {
+    final String? userId = _userId;
+    if (userId == null) return;
+    await _drafts.deleteDraft(userId: userId, movieId: widget.movie.id);
   }
 
   void _showMessage(String text) {
@@ -117,6 +172,8 @@ class _WriteReviewScreenState extends State<WriteReviewScreen> {
       _showMessage(e.message);
       return;
     }
+    // Only after a successful save, so a failed one never loses the text.
+    _deleteDraft();
     if (!mounted) return;
     setState(() => _saving = false);
 
@@ -176,6 +233,7 @@ class _WriteReviewScreenState extends State<WriteReviewScreen> {
     );
 
     if (discard != true || !mounted) return;
+    _deleteDraft();
     Navigator.pop(context);
   }
 
@@ -227,7 +285,8 @@ class _WriteReviewScreenState extends State<WriteReviewScreen> {
             ),
             const SizedBox(height: AppSpacing.s),
             FormField<int>(
-              initialValue: widget.existingReview?.rating,
+              key: _ratingKey,
+              initialValue: _rating,
               validator: _validateRating,
               builder: (FormFieldState<int> field) {
                 return Column(
@@ -239,6 +298,7 @@ class _WriteReviewScreenState extends State<WriteReviewScreen> {
                       onSelected: (int value) {
                         field.didChange(value);
                         setState(() => _rating = value);
+                        _saveDraft();
                       },
                     ),
                     const SizedBox(height: AppSpacing.s),
@@ -279,7 +339,10 @@ class _WriteReviewScreenState extends State<WriteReviewScreen> {
                 hintText: 'Share your thoughts about the movie...',
                 alignLabelWithHint: true,
               ),
-              onChanged: (_) => setState(() {}),
+              onChanged: (_) {
+                setState(() {});
+                _saveDraft();
+              },
               validator: _validateText,
             ),
             const SizedBox(height: AppSpacing.l),
