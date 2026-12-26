@@ -12,6 +12,9 @@ import '../services/movie_service.dart';
 /// review count after a new review) every screen shows the new values without
 /// a manual refresh.
 ///
+/// Without a connection the list comes from the offline copy on the phone.
+/// [mayBeOutdated] is then true until fresh data arrives from the server.
+///
 /// It is created in `main.dart` with a ChangeNotifierProxyProvider, which
 /// calls [updateUser] whenever the signed-in user changes.
 class MovieProvider extends ChangeNotifier {
@@ -19,7 +22,7 @@ class MovieProvider extends ChangeNotifier {
       : _service = movieService ?? MovieService();
 
   final MovieService _service;
-  StreamSubscription<List<Movie>>? _subscription;
+  StreamSubscription<MovieListUpdate>? _subscription;
   bool _disposed = false;
 
   bool _hasUserInfo = false;
@@ -28,6 +31,8 @@ class MovieProvider extends ChangeNotifier {
   List<Movie> _movies = const <Movie>[];
   bool _isLoading = true;
   String? _errorMessage;
+  bool _mayBeOutdated = false;
+  DateTime? _lastUpdated;
 
   /// Every movie, in the order Firestore sent them.
   List<Movie> get movies => _movies;
@@ -41,6 +46,12 @@ class MovieProvider extends ChangeNotifier {
 
   /// True when loading finished and there are no movies.
   bool get isEmpty => !_isLoading && !hasError && _movies.isEmpty;
+
+  /// True when the movies are the offline copy and may be out of date.
+  bool get mayBeOutdated => _mayBeOutdated;
+
+  /// When the movies were last loaded from the server, or null if never.
+  DateTime? get lastUpdated => _lastUpdated;
 
   /// The latest version of the movie with [id], or null if it is not loaded.
   Movie? movieById(String id) {
@@ -71,6 +82,8 @@ class MovieProvider extends ChangeNotifier {
     _subscription = null;
     _movies = const <Movie>[];
     _errorMessage = null;
+    _mayBeOutdated = false;
+    _lastUpdated = null;
 
     if (_uid == null) {
       _isLoading = false;
@@ -80,9 +93,11 @@ class MovieProvider extends ChangeNotifier {
 
     _isLoading = true;
     _notify();
-    _subscription = _service.watchMovies().listen(
-      (List<Movie> movies) {
-        _movies = List<Movie>.unmodifiable(movies);
+    _subscription = _service.watchMovies(_uid!).listen(
+      (MovieListUpdate update) {
+        _movies = List<Movie>.unmodifiable(update.movies);
+        _mayBeOutdated = update.fromCache;
+        _lastUpdated = update.lastUpdated;
         _isLoading = false;
         _errorMessage = null;
         _notify();
