@@ -17,6 +17,15 @@ void main() {
     );
   }
 
+  // The buttons are below the visible part of the test screen, so scroll to
+  // them before tapping.
+  Future<void> tapButton(WidgetTester tester, String label) async {
+    await tester.ensureVisible(find.text(label));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(label));
+    await tester.pumpAndSettle();
+  }
+
   testWidgets('ForgotPasswordScreen renders key UI elements', (
     WidgetTester tester,
   ) async {
@@ -38,22 +47,19 @@ void main() {
     );
 
     // Empty submission shows validation error.
-    await tester.tap(find.text('Send Reset Link'));
-    await tester.pump();
+    await tapButton(tester, 'Send Reset Link');
     expect(find.text('Please enter your email address'), findsOneWidget);
     expect(resetRequested, isFalse);
 
     // Invalid email format shows validation error.
     await tester.enterText(find.byType(TextFormField), 'not-an-email');
-    await tester.tap(find.text('Send Reset Link'));
-    await tester.pump();
+    await tapButton(tester, 'Send Reset Link');
     expect(find.text('Please enter a valid email address'), findsOneWidget);
     expect(resetRequested, isFalse);
 
     // Valid email triggers onResetRequested.
     await tester.enterText(find.byType(TextFormField), 'user@cinedeb.app');
-    await tester.tap(find.text('Send Reset Link'));
-    await tester.pump();
+    await tapButton(tester, 'Send Reset Link');
     expect(resetRequested, isTrue);
   });
 
@@ -62,8 +68,7 @@ void main() {
   ) async {
     await tester.pumpWidget(buildTestApp());
 
-    await tester.tap(find.text('Back to Log In'));
-    await tester.pumpAndSettle();
+    await tapButton(tester, 'Back to Log In');
     expect(find.text('Login to CineDeb'), findsOneWidget);
   });
 }

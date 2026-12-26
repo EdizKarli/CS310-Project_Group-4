@@ -72,8 +72,19 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  // The form is a lazy list, so on small screens the buttons are not built
+  // until the form is scrolled down to them.
+  Future<void> scrollToButton(WidgetTester tester, String label) async {
+    await tester.scrollUntilVisible(
+      find.text(label),
+      100,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+  }
+
   Future<void> tapButton(WidgetTester tester, String label) async {
-    await tester.ensureVisible(find.text(label));
+    await scrollToButton(tester, label);
     await tester.tap(find.text(label));
     await tester.pumpAndSettle();
   }
@@ -248,8 +259,11 @@ void main() {
 
       // Show the errors too, since they make the form taller.
       await tapButton(tester, 'Post Review');
-      await tester.ensureVisible(find.text('Cancel'));
-      await tester.pumpAndSettle();
+      expect(
+        find.text('Please write your review.', skipOffstage: false),
+        findsOneWidget,
+      );
+      await scrollToButton(tester, 'Cancel');
 
       expect(find.text('Cancel'), findsOneWidget);
       expect(tester.takeException(), isNull);

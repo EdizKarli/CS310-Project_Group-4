@@ -3,16 +3,21 @@ import 'package:cinedeb/utils/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'test_data.dart';
+
 void main() {
   Widget buildTestApp({
     VoidCallback? onLoginTap,
     VoidCallback? onSignUpSuccess,
   }) {
-    return MaterialApp(
-      theme: AppTheme.dark,
-      home: SignUpScreen(
-        onLoginTap: onLoginTap,
-        onSignUpSuccess: onSignUpSuccess,
+    // Signing up opens Home, which needs the movie and review providers.
+    return withProviders(
+      MaterialApp(
+        theme: AppTheme.dark,
+        home: SignUpScreen(
+          onLoginTap: onLoginTap,
+          onSignUpSuccess: onSignUpSuccess,
+        ),
       ),
     );
   }

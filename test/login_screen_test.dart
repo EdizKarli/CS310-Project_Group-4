@@ -3,18 +3,23 @@ import 'package:cinedeb/utils/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'test_data.dart';
+
 void main() {
   Widget buildTestApp({
     VoidCallback? onSignUpTap,
     VoidCallback? onForgotPasswordTap,
     VoidCallback? onLoginSuccess,
   }) {
-    return MaterialApp(
-      theme: AppTheme.dark,
-      home: LoginScreen(
-        onSignUpTap: onSignUpTap,
-        onForgotPasswordTap: onForgotPasswordTap,
-        onLoginSuccess: onLoginSuccess,
+    // Logging in opens Home, which needs the movie and review providers.
+    return withProviders(
+      MaterialApp(
+        theme: AppTheme.dark,
+        home: LoginScreen(
+          onSignUpTap: onSignUpTap,
+          onForgotPasswordTap: onForgotPasswordTap,
+          onLoginSuccess: onLoginSuccess,
+        ),
       ),
     );
   }
@@ -28,7 +33,7 @@ void main() {
     expect(find.text('Login to CineDeb'), findsOneWidget);
     expect(find.text('Log In'), findsOneWidget);
     expect(find.text('Sign Up'), findsOneWidget);
-    expect(find.text('Email or User Handle*'), findsOneWidget);
+    expect(find.text('Email Address*'), findsOneWidget);
     expect(find.text('Password*'), findsOneWidget);
     expect(find.text('Forgot Password?'), findsOneWidget);
     expect(find.text('Login'), findsOneWidget);
@@ -47,7 +52,7 @@ void main() {
     await tester.ensureVisible(find.text('Login'));
     await tester.tap(find.text('Login'));
     await tester.pump();
-    expect(find.text('Please enter your email or @handle'), findsOneWidget);
+    expect(find.text('Please enter your email address'), findsOneWidget);
     expect(find.text('Please enter your password'), findsOneWidget);
     expect(loggedIn, isFalse);
 
@@ -57,10 +62,18 @@ void main() {
     await tester.pump();
     expect(find.byIcon(Icons.visibility_off_outlined), findsOneWidget);
 
-    // Valid input triggers onLoginSuccess.
+    // Login only accepts an email, so a user handle shows an error.
     final Finder fields = find.byType(TextFormField);
     await tester.enterText(fields.at(0), '@cinephile');
     await tester.enterText(fields.at(1), 'secretPW');
+    await tester.ensureVisible(find.text('Login'));
+    await tester.tap(find.text('Login'));
+    await tester.pump();
+    expect(find.text('Please enter a valid email address'), findsOneWidget);
+    expect(loggedIn, isFalse);
+
+    // Valid input triggers onLoginSuccess.
+    await tester.enterText(fields.at(0), 'user@cinedeb.app');
     await tester.ensureVisible(find.text('Login'));
     await tester.tap(find.text('Login'));
     await tester.pump();
@@ -85,7 +98,7 @@ void main() {
 
     // Valid login submission navigates to HomeScreen.
     final Finder fields = find.byType(TextFormField);
-    await tester.enterText(fields.at(0), '@cinephile');
+    await tester.enterText(fields.at(0), 'user@cinedeb.app');
     await tester.enterText(fields.at(1), 'secretPW');
     await tester.ensureVisible(find.text('Login'));
     await tester.tap(find.text('Login'));
@@ -102,6 +115,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Reset Your Password'), findsOneWidget);
 
+    // The link is below the visible part of the test screen.
+    await tester.ensureVisible(find.text('Back to Log In'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Back to Log In'));
     await tester.pumpAndSettle();
     expect(find.text('Login to CineDeb'), findsOneWidget);
