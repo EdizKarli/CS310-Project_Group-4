@@ -189,3 +189,45 @@ class TrendingMovieTile extends StatelessWidget {
     );
   }
 }
+
+/// Shown on Home when the movies are the offline copy saved on the phone.
+class OfflineBanner extends StatelessWidget {
+  const OfflineBanner({super.key, this.lastUpdated});
+
+  final DateTime? lastUpdated;
+
+  @override
+  Widget build(BuildContext context) {
+    String text = 'You are offline. Showing saved movies.';
+    if (lastUpdated != null) {
+      text += ' Last updated ${_formatTime(lastUpdated!)}.';
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.m),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceLight,
+        borderRadius: BorderRadius.circular(AppRadius.m),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Row(
+        children: <Widget>[
+          const Icon(
+            Icons.cloud_off_outlined,
+            size: 20,
+            color: AppColors.textSecondary,
+          ),
+          const SizedBox(width: AppSpacing.s),
+          Expanded(child: Text(text, style: AppText.caption)),
+        ],
+      ),
+    );
+  }
+
+  // For example "26/12 at 14:05".
+  String _formatTime(DateTime time) {
+    final String hour = time.hour.toString().padLeft(2, '0');
+    final String minute = time.minute.toString().padLeft(2, '0');
+    return '${time.day}/${time.month} at $hour:$minute';
+  }
+}
