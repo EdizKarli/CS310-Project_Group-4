@@ -164,6 +164,15 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       children: <Widget>[
+        // Goes away by itself when the connection is back and fresh data
+        // arrives.
+        if (movieData.mayBeOutdated) ...<Widget>[
+          Padding(
+            padding: AppSpacing.screen,
+            child: OfflineBanner(lastUpdated: movieData.lastUpdated),
+          ),
+          const SizedBox(height: AppSpacing.m),
+        ],
         Padding(padding: AppSpacing.screen, child: _buildGreeting()),
         const SizedBox(height: AppSpacing.m),
         Padding(padding: AppSpacing.screen, child: _buildSearchBar()),
