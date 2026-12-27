@@ -31,6 +31,10 @@ class ProfileScreen extends StatefulWidget {
 class _ProfileScreenState extends State<ProfileScreen> {
   late int _tab = widget.initialTab;
 
+  /// True from the tap on Edit until the form closes. The movie is loaded
+  /// first, so a quick second tap would open the form twice.
+  bool _isEditing = false;
+
   void _showMessage(String text) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
@@ -77,6 +81,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Future<void> _editReview(Review review) async {
+    if (_isEditing) return;
+    _isEditing = true;
+    try {
+      await _openEditForm(review);
+    } finally {
+      _isEditing = false;
+    }
+  }
+
+  Future<void> _openEditForm(Review review) async {
     Movie? movie;
     try {
       movie = await MovieService().getMovie(review.movieId);
@@ -90,7 +104,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       return;
     }
     final Movie found = movie;
-    Navigator.push(
+    await Navigator.push(
       context,
       MaterialPageRoute<void>(
         builder: (_) => WriteReviewScreen(movie: found, existingReview: review),

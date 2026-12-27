@@ -4,6 +4,7 @@ import 'package:cinedeb/screens/write_review_screen.dart';
 import 'package:cinedeb/utils/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'test_data.dart';
 
@@ -20,6 +21,9 @@ void main() {
 
   // The fake service the screen saves to; it records every write.
   late FakeReviewService service;
+
+  // Drafts are saved with Shared Preferences; every test starts with none.
+  setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
 
   Widget buildTestApp({Review? editing}) {
     result = null;
@@ -243,6 +247,85 @@ void main() {
     await tapButton(tester, 'Cancel');
     expect(find.text('Discard review?'), findsNothing);
     expect(find.byType(WriteReviewScreen), findsNothing);
+  });
+
+  // Presses the phone's Back button.
+  Future<void> pressBack(WidgetTester tester) async {
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('Back asks before discarding a started review', (
+    WidgetTester tester,
+  ) async {
+    await openScreen(tester);
+    await tester.tap(find.text('8'));
+    await tester.enterText(find.byType(TextFormField), validText);
+    await tester.pumpAndSettle();
+
+    await pressBack(tester);
+    expect(find.text('Discard review?'), findsOneWidget);
+    expect(find.byType(WriteReviewScreen), findsOneWidget);
+
+    // "Keep Writing" stays on the form with everything still filled in.
+    await tester.tap(find.text('Keep Writing'));
+    await tester.pumpAndSettle();
+    expect(find.text('Discard review?'), findsNothing);
+    expect(find.text('Selected: 8/10 · Good'), findsOneWidget);
+    expect(find.text(validText), findsOneWidget);
+
+    await pressBack(tester);
+    await tester.tap(find.text('Discard'));
+    await tester.pumpAndSettle();
+    expect(find.byType(WriteReviewScreen), findsNothing);
+    expect(result, isNull);
+    expect(service.writes, isEmpty);
+
+    // The draft was deleted too, so the form is empty the next time.
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    expect(find.text(validText), findsNothing);
+    expect(find.text('Tap a number to rate the movie.'), findsOneWidget);
+  });
+
+  testWidgets('Back closes right away when nothing was entered', (
+    WidgetTester tester,
+  ) async {
+    await openScreen(tester);
+
+    await pressBack(tester);
+    expect(find.text('Discard review?'), findsNothing);
+    expect(find.byType(WriteReviewScreen), findsNothing);
+  });
+
+  testWidgets('An unfinished review is restored until it is posted', (
+    WidgetTester tester,
+  ) async {
+    const String message = 'Your unfinished review was restored.';
+
+    // Removes the whole app and starts it again.
+    Future<void> restartApp() async {
+      await tester.pumpWidget(const SizedBox());
+      await openScreen(tester);
+    }
+
+    await openScreen(tester);
+    expect(find.text(message), findsNothing);
+    await tester.tap(find.text('8'));
+    await tester.enterText(find.byType(TextFormField), validText);
+    await tester.pumpAndSettle();
+
+    await restartApp();
+    expect(find.text(message), findsOneWidget);
+    expect(find.text('Selected: 8/10 · Good'), findsOneWidget);
+    expect(find.text(validText), findsOneWidget);
+
+    await tapButton(tester, 'Post Review');
+    expect(find.text('Review Posted!'), findsOneWidget);
+
+    await restartApp();
+    expect(find.text(message), findsNothing);
+    expect(find.text(validText), findsNothing);
   });
 
   // Small, medium and large phones in portrait mode.

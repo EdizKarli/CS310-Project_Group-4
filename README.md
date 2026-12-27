@@ -57,7 +57,7 @@ Film enthusiasts and casual moviegoers who want to read balanced viewpoints inst
 - **Search and filter** – search by title, year, genre or minimum rating, and filter the results by year, rating and genre.
 - **Reviews** – read reviews with a 1–10 rating, like or dislike them, and sort them.
 - **Counter-reviews** – challenge any review with a counter-review, one level deep.
-- **Write a review** – rate a movie from 1 to 10 and write a review of up to 500 characters. You can edit your review later.
+- **Write a review** – rate a movie from 1 to 10 and write a review of up to 500 characters. You can edit your review later, and an unfinished review is saved on your phone until you post or discard it.
 - **Profile** – see your stats, your reviews and your counter-reviews, edit your reviews and delete your reviews or counter-reviews.
 
 ## Screens
@@ -72,7 +72,7 @@ Film enthusiasts and casual moviegoers who want to read balanced viewpoints inst
 | 6 | Movie Detail | Poster, year, genres, average rating, summary and the top reviews of one movie. Write, edit or delete your own review. |
 | 7 | Reviews | All reviews of a movie, with a sort option (remembered after restart) and Like, Dislike, Counter Reviews and Challenge buttons. |
 | 8 | Counter Reviews | The original review at the top and all of its counter-reviews below it. |
-| 9 | Write Review | A form to write a new review or edit your own: a 1–10 rating, the review text (up to 500 characters), inline errors and a confirmation dialog. |
+| 9 | Write Review | A form to write a new review or edit your own: a 1–10 rating, the review text (up to 500 characters), inline errors and a confirmation dialog. Restores an unfinished review and asks before discarding it. |
 | 10 | Profile | Your stats, your reviews (with Edit and Delete), your counter-reviews (with Delete), and Log Out. |
 
 ### Navigation flow
@@ -144,14 +144,40 @@ The movies were added to Firestore by us, so nothing needs to be seeded to run t
 
 Create an account on **Sign Up** with an email, a user handle and a password (at least 6 characters), or log in with the test account given in our submission PDF. Wrong passwords, emails that are already in use and weak passwords show an error message. You stay logged in after closing the app; **Log Out** is on the Profile screen.
 
+## Data Stored on the Phone
+
+Reviews, movies and accounts live in Firebase. The app also keeps some data on the phone:
+
+| What | Saved with | When it is removed |
+|------|------------|--------------------|
+| Unfinished review (rating and text), separate for each user and movie | Shared Preferences (`DraftService`) | When the review is posted or discarded |
+| Sort order of Home and Reviews, shared by everyone who uses the phone | Shared Preferences (`SettingsService`) | Kept, and replaced when a new order is picked |
+| Time of the last online movie update, for each user | Shared Preferences (`MovieService`) | Kept, and replaced by the next update |
+| Copy of the data loaded from Firestore, such as movies and reviews | Firestore's offline cache | On logout |
+| The login session | Firebase Authentication | On logout |
+
+- The app never saves passwords on the phone.
+- A draft is saved after every change, so it is still there if the app is closed. Write Review fills it in again and shows a message.
+- Drafts stay on the phone after logout, but only the user who wrote them can see them in the app.
+- If a saved draft is missing or damaged, the form opens empty.
+- Uninstalling the app or clearing its data in the Android settings removes everything in the table.
+
 ## Testing
 
-Widget and unit tests are in the `test/` folder. They check layout, navigation, form validation, model parsing and the providers. The tests use fake services, so they do not need Firebase.
+Unit and widget tests are in the `test/` folder. They use fake services and fake storage, so they need no emulator, internet connection or Firebase account. Run these commands in the project folder, after `flutter pub get`:
 
 ```bash
-flutter test      # run all tests
-flutter analyze   # check the code for problems
+flutter test                               # run all tests
+flutter test test/draft_service_test.dart  # run one test file
+flutter analyze                            # check the code for problems
 ```
+
+| Type | Files | What they check |
+|------|-------|-----------------|
+| Unit tests | `models_test.dart`, `providers_test.dart`, `draft_service_test.dart` | Model parsing, the shared app state, and saving, restoring and deleting drafts |
+| Widget tests | The other `*_test.dart` files | Layout on different phone sizes, navigation, form validation, and drafts and the Back button on Write Review |
+
+`flutter test` should end with "All tests passed!". With Flutter 3.50.0, `flutter analyze` lists `info` notices about the `material.dart` import, but no errors or warnings.
 
 ## Troubleshooting
 
@@ -175,7 +201,7 @@ lib/
 ├── services/              # Firestore, Firebase Auth and Shared Preferences access (no widget talks to them directly)
 ├── utils/                 # Shared design files: app_colors.dart, app_styles.dart, app_theme.dart
 └── widgets/               # Reusable widgets: movie cards, review buttons, chips, bottom navigation
-test/                      # Widget, model and provider tests (with fake services)
+test/                      # Unit and widget tests (with fake services)
 ```
 
 ### Design rules
