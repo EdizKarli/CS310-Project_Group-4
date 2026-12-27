@@ -87,14 +87,27 @@ class AuthProvider extends ChangeNotifier {
 
     try {
       _user = await _service.getCurrentUserProfile();
-    } on AuthServiceException catch (e) {
-      _errorMessage = e.message;
     } catch (_) {
-      _errorMessage = 'Could not load your user profile.';
+      _user = _basicUser(firebaseUser);
     } finally {
       _isInitializing = false;
       _safeNotify();
     }
+  }
+
+  AppUser _basicUser(User firebaseUser) {
+    final String email = firebaseUser.email ?? '';
+    final String name = (firebaseUser.displayName ?? '').trim();
+    return AppUser(
+      uid: firebaseUser.uid,
+      handle: AppUser.normalizeHandle(
+        name.isNotEmpty
+            ? name
+            : (email.contains('@') ? email.split('@').first : 'cinedeb_user'),
+      ),
+      email: email,
+      createdAt: DateTime.now(),
+    );
   }
 
   /// Clears any stored error message and notifies listeners.
