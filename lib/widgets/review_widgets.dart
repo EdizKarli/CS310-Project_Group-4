@@ -1,7 +1,36 @@
 import 'package:flutter/material.dart';
 
+import '../services/review_service.dart';
 import '../utils/app_colors.dart';
 import '../utils/app_styles.dart';
+
+/// Runs a [ReviewService] write and shows either [successMessage], an offline
+/// queued notice, or an error SnackBar.
+Future<void> runReviewWrite(
+  BuildContext context,
+  Future<void> Function(ReviewService service) action, {
+  String? successMessage,
+}) async {
+  final ReviewService service = ReviewService.of(context);
+  final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+  try {
+    await action(service);
+    if (!context.mounted) return;
+    final String? message = service.lastWriteQueued
+        ? ReviewService.queuedOfflineMessage
+        : successMessage;
+    if (message != null) {
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(message)));
+    }
+  } on ReviewServiceException catch (e) {
+    if (!context.mounted) return;
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(e.message)));
+  }
+}
 
 Future<bool> confirmDelete(
   BuildContext context, {

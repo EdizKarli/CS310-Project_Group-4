@@ -47,13 +47,8 @@ class _CounterReviewsScreenState extends State<CounterReviewsScreen> {
   Future<void> _write(
     Future<void> Function(ReviewService service) action, {
     String? success,
-  }) async {
-    try {
-      await action(ReviewService.of(context));
-      if (success != null && mounted) _showMessage(success);
-    } on ReviewServiceException catch (e) {
-      if (mounted) _showMessage(e.message);
-    }
+  }) {
+    return runReviewWrite(context, action, successMessage: success);
   }
 
   String? _signedInUid() {

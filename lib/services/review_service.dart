@@ -26,6 +26,7 @@ class ReviewService {
   ReviewService({
     FirebaseFirestore? firestore,
     this.writeTimeout = const Duration(seconds: 5),
+    this.queuedWriteTimeout = const Duration(milliseconds: 1500),
   }) : _customDb = firestore;
 
   /// The service registered with Provider in `main.dart`. Falls back to a new
@@ -35,9 +36,18 @@ class ReviewService {
 
   static const String offlineMessage =
       'You are offline. Please check your connection and try again.';
+  static const String queuedOfflineMessage =
+      'Will be sent when you are back online';
 
   final FirebaseFirestore? _customDb;
   final Duration writeTimeout;
+  final Duration queuedWriteTimeout;
+
+  bool _lastWriteQueued = false;
+
+  /// True if the most recent queued write timed out waiting for the server and
+  /// will sync automatically when connectivity returns.
+  bool get lastWriteQueued => _lastWriteQueued;
 
   // Looked up on first use, so creating a ReviewService never needs Firebase.
   FirebaseFirestore get _db => _customDb ?? FirebaseFirestore.instance;
@@ -177,17 +187,20 @@ class ReviewService {
   }
 
   Future<void> addCounterReview(CounterReview counter) {
-    return _write('Could not post your counter review. Please try again.', () {
-      final WriteBatch batch = _db.batch();
-      batch.set(_counterReviews.doc(), counter.toMap());
-      batch.update(_reviews.doc(counter.reviewId), <String, dynamic>{
-        'counterCount': FieldValue.increment(1),
-      });
-      batch.update(_movies.doc(counter.movieId), <String, dynamic>{
-        'debateCount': FieldValue.increment(1),
-      });
-      return batch.commit();
-    });
+    return runQueuedWrite(
+      'Could not post your counter review. Please try again.',
+      () {
+        final WriteBatch batch = _db.batch();
+        batch.set(_counterReviews.doc(), counter.toMap());
+        batch.update(_reviews.doc(counter.reviewId), <String, dynamic>{
+          'counterCount': FieldValue.increment(1),
+        });
+        batch.update(_movies.doc(counter.movieId), <String, dynamic>{
+          'debateCount': FieldValue.increment(1),
+        });
+        return batch.commit();
+      },
+    );
   }
 
   Future<void> deleteCounterReview(CounterReview counter) {
@@ -241,7 +254,7 @@ class ReviewService {
     required String otherField,
     required bool isOn,
   }) {
-    return _write('Could not save your reaction. Please try again.', () {
+    return runQueuedWrite('Could not save your reaction. Please try again.', () {
       return ref.update(
         isOn
             ? <String, dynamic>{field: FieldValue.arrayRemove(<String>[uid])}
@@ -260,6 +273,7 @@ class ReviewService {
     String errorMessage,
     Future<void> Function() action,
   ) async {
+    _lastWriteQueued = false;
     try {
       await action().timeout(writeTimeout);
     } on TimeoutException {
@@ -274,12 +288,25 @@ class ReviewService {
     }
   }
 
-  Future<void> _write(
+  /// Runs a Firestore write that queues locally offline (batch or update).
+  /// When waiting for the server times out, marks [lastWriteQueued] so the UI
+  /// informs the user instead of asking them to retry and create duplicates.
+  @visibleForTesting
+  Future<void> runQueuedWrite(
     String errorMessage,
     Future<void> Function() action,
   ) async {
+    _lastWriteQueued = false;
     try {
-      await action();
+      await action().timeout(queuedWriteTimeout);
+    } on TimeoutException {
+      _lastWriteQueued = true;
+    } on FirebaseException catch (e) {
+      if (e.code == 'unavailable' || e.code == 'deadline-exceeded') {
+        _lastWriteQueued = true;
+        return;
+      }
+      throw ReviewServiceException(errorMessage);
     } catch (_) {
       throw ReviewServiceException(errorMessage);
     }
