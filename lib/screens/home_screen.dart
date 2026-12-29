@@ -166,7 +166,7 @@ class _HomeScreenState extends State<HomeScreen> {
       children: <Widget>[
         // Goes away by itself when the connection is back and fresh data
         // arrives.
-        if (movieData.mayBeOutdated) ...<Widget>[
+        if (movieData.mayBeOutdated && movieData.movies.isNotEmpty) ...<Widget>[
           Padding(
             padding: AppSpacing.screen,
             child: OfflineBanner(lastUpdated: movieData.lastUpdated),
@@ -245,10 +245,38 @@ class _HomeScreenState extends State<HomeScreen> {
         child: Center(child: CircularProgressIndicator()),
       );
     }
+    // Offline with nothing saved yet does not mean there are no movies.
+    if (movieData.isEmpty && movieData.mayBeOutdated) {
+      return _offlineNoMovies(movieData);
+    }
     if (movieData.isEmpty) {
       return _statusText('No movies yet.');
     }
     return null;
+  }
+
+  Widget _offlineNoMovies(MovieProvider movieData) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.m,
+        vertical: AppSpacing.l,
+      ),
+      child: Column(
+        children: <Widget>[
+          const Text(
+            'You are offline and no movies are saved on this phone yet.',
+            style: AppText.bodySecondary,
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: AppSpacing.s),
+          TextButton.icon(
+            onPressed: movieData.retry,
+            icon: const Icon(Icons.refresh),
+            label: const Text('Retry'),
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _buildHotDebates(AsyncSnapshot<List<Review>> snapshot) {
