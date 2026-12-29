@@ -147,3 +147,85 @@ class AuthorRow extends StatelessWidget {
     );
   }
 }
+
+/// Opens the shared bottom sheet for writing a counter-review against [username].
+Future<void> showChallengeSheet(
+  BuildContext context, {
+  required String username,
+  required ValueChanged<String> onSubmit,
+}) {
+  return showModalBottomSheet<void>(
+    context: context,
+    backgroundColor: AppColors.surface,
+    isScrollControlled: true,
+    builder: (BuildContext _) => ChallengeSheet(
+      username: username,
+      onSubmit: onSubmit,
+    ),
+  );
+}
+
+/// Shared bottom-sheet form for challenging a review with a counter-review.
+class ChallengeSheet extends StatefulWidget {
+  const ChallengeSheet({
+    super.key,
+    required this.username,
+    required this.onSubmit,
+  });
+
+  final String username;
+  final ValueChanged<String> onSubmit;
+
+  @override
+  State<ChallengeSheet> createState() => _ChallengeSheetState();
+}
+
+class _ChallengeSheetState extends State<ChallengeSheet> {
+  final TextEditingController _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final String text = _controller.text.trim();
+    if (text.isEmpty) return;
+    Navigator.pop(context);
+    widget.onSubmit(text);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.only(
+        left: AppSpacing.m,
+        right: AppSpacing.m,
+        top: AppSpacing.m,
+        bottom: MediaQuery.of(context).viewInsets.bottom + AppSpacing.m,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Text('Challenge ${widget.username}', style: AppText.title),
+          const SizedBox(height: AppSpacing.m),
+          TextField(
+            controller: _controller,
+            autofocus: true,
+            maxLines: 4,
+            decoration: const InputDecoration(
+              hintText: 'Write your counter review...',
+            ),
+          ),
+          const SizedBox(height: AppSpacing.m),
+          ElevatedButton(
+            onPressed: _submit,
+            child: const Text('Post Counter Review'),
+          ),
+        ],
+      ),
+    );
+  }
+}
