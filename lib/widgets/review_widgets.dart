@@ -202,6 +202,8 @@ class ChallengeSheet extends StatefulWidget {
     required this.onSubmit,
   });
 
+  static const int maxLength = 500;
+
   final String username;
   final ValueChanged<String> onSubmit;
 
@@ -210,7 +212,9 @@ class ChallengeSheet extends StatefulWidget {
 }
 
 class _ChallengeSheetState extends State<ChallengeSheet> {
+  final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   final TextEditingController _controller = TextEditingController();
+  bool _triedToSubmit = false;
 
   @override
   void dispose() {
@@ -219,9 +223,13 @@ class _ChallengeSheetState extends State<ChallengeSheet> {
   }
 
   void _submit() {
+    setState(() => _triedToSubmit = true);
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+
     final String text = _controller.text.trim();
-    if (text.isEmpty) return;
-    Navigator.pop(context);
+    if (Navigator.of(context).canPop()) {
+      Navigator.of(context).pop();
+    }
     widget.onSubmit(text);
   }
 
@@ -234,26 +242,44 @@ class _ChallengeSheetState extends State<ChallengeSheet> {
         top: AppSpacing.m,
         bottom: MediaQuery.of(context).viewInsets.bottom + AppSpacing.m,
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          Text('Challenge ${widget.username}', style: AppText.title),
-          const SizedBox(height: AppSpacing.m),
-          TextField(
-            controller: _controller,
-            autofocus: true,
-            maxLines: 4,
-            decoration: const InputDecoration(
-              hintText: 'Write your counter review...',
+      child: Form(
+        key: _formKey,
+        autovalidateMode: _triedToSubmit
+            ? AutovalidateMode.always
+            : AutovalidateMode.disabled,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Text('Challenge ${widget.username}', style: AppText.title),
+            const SizedBox(height: AppSpacing.m),
+            TextFormField(
+              controller: _controller,
+              autofocus: true,
+              maxLines: 4,
+              maxLength: ChallengeSheet.maxLength,
+              decoration: const InputDecoration(
+                hintText: 'Write your counter review...',
+              ),
+              validator: (String? value) {
+                final String text = value?.trim() ?? '';
+                if (text.isEmpty) {
+                  return 'Please write your counter review.';
+                }
+                if (text.length > ChallengeSheet.maxLength) {
+                  return 'Counter review must be at most '
+                      '${ChallengeSheet.maxLength} characters.';
+                }
+                return null;
+              },
             ),
-          ),
-          const SizedBox(height: AppSpacing.m),
-          ElevatedButton(
-            onPressed: _submit,
-            child: const Text('Post Counter Review'),
-          ),
-        ],
+            const SizedBox(height: AppSpacing.m),
+            ElevatedButton(
+              onPressed: _submit,
+              child: const Text('Post Counter Review'),
+            ),
+          ],
+        ),
       ),
     );
   }
