@@ -174,49 +174,10 @@ class _ReviewsScreenState extends State<ReviewsScreen> {
   }
 
   void _openChallengeSheet(Review r) {
-    final TextEditingController controller = TextEditingController();
-
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: AppColors.surface,
-      isScrollControlled: true,
-      builder: (BuildContext sheetContext) {
-        return Padding(
-          padding: EdgeInsets.only(
-            left: AppSpacing.m,
-            right: AppSpacing.m,
-            top: AppSpacing.m,
-            bottom: MediaQuery.of(sheetContext).viewInsets.bottom +
-                AppSpacing.m,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              Text('Challenge ${r.username}', style: AppText.title),
-              const SizedBox(height: AppSpacing.m),
-              TextField(
-                controller: controller,
-                autofocus: true,
-                maxLines: 4,
-                decoration: const InputDecoration(
-                  hintText: 'Write your counter review...',
-                ),
-              ),
-              const SizedBox(height: AppSpacing.m),
-              ElevatedButton(
-                onPressed: () {
-                  final String text = controller.text.trim();
-                  if (text.isEmpty) return;
-                  Navigator.pop(sheetContext);
-                  _postCounter(r, text);
-                },
-                child: const Text('Post Counter Review'),
-              ),
-            ],
-          ),
-        );
-      },
+    showChallengeSheet(
+      context,
+      username: r.username,
+      onSubmit: (String text) => _postCounter(r, text),
     );
   }
 

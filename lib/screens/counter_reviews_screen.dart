@@ -103,50 +103,10 @@ class _CounterReviewsScreenState extends State<CounterReviewsScreen> {
 
   // Opens a panel from the bottom where you can write a counter review.
   void _openChallengeSheet(Review review) {
-    final TextEditingController controller = TextEditingController();
-
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: AppColors.surface,
-      isScrollControlled: true, // so the panel moves up with the keyboard
-      builder: (BuildContext sheetContext) {
-        return Padding(
-          padding: EdgeInsets.only(
-            left: AppSpacing.m,
-            right: AppSpacing.m,
-            top: AppSpacing.m,
-            bottom:
-                MediaQuery.of(sheetContext).viewInsets.bottom + AppSpacing.m,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              Text('Challenge ${review.username}', style: AppText.title),
-              const SizedBox(height: AppSpacing.m),
-              TextField(
-                controller: controller,
-                autofocus: true,
-                maxLines: 4,
-                decoration: const InputDecoration(
-                  hintText: 'Write your counter review...',
-                ),
-              ),
-              const SizedBox(height: AppSpacing.m),
-              ElevatedButton(
-                onPressed: () {
-                  // Don't post empty counter reviews.
-                  final String text = controller.text.trim();
-                  if (text.isEmpty) return;
-                  Navigator.pop(sheetContext);
-                  _postCounter(review, text);
-                },
-                child: const Text('Post Counter Review'),
-              ),
-            ],
-          ),
-        );
-      },
+    showChallengeSheet(
+      context,
+      username: review.username,
+      onSubmit: (String text) => _postCounter(review, text),
     );
   }
 
