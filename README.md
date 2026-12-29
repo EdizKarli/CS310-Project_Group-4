@@ -56,7 +56,7 @@ Film enthusiasts and casual moviegoers who want to read balanced viewpoints inst
 - **Discover movies** – Trending Now, Hot Debates and a sortable list of all movies on the Home screen.
 - **Search and filter** – search by title, year, genre or minimum rating, and filter the results by year, rating and genre.
 - **Reviews** – read reviews with a 1–10 rating, like or dislike them, and sort them.
-- **Counter-reviews** – challenge any review with a counter-review, one level deep.
+- **Counter-reviews** – challenge any review with a counter-review (up to 500 characters, with empty-input validation), one level deep.
 - **Write a review** – rate a movie from 1 to 10 and write a review of up to 500 characters. You can edit your review later, and an unfinished review is saved on your phone until you post or discard it.
 - **Profile** – see your stats, your reviews and your counter-reviews, edit your reviews and delete your reviews or counter-reviews.
 
@@ -162,6 +162,12 @@ Reviews, movies and accounts live in Firebase. The app also keeps some data on t
 - If a saved draft is missing or damaged, the form opens empty.
 - Uninstalling the app or clearing its data in the Android settings removes everything in the table.
 
+### Offline behavior & counter-review rules
+
+- **Counter-review form (`ChallengeSheet`)**: Limited to **500 characters** with a character counter; submitting an empty or whitespace-only counter-review shows an inline validation error.
+- **Saving or deleting reviews offline**: Uses a Firestore transaction (to keep movie review counts and averages consistent) with a 5-second timeout, showing `"You are offline. Please check your connection and try again."` instead of loading forever. Any unfinished review remains saved in your local draft.
+- **Posting counter-reviews, likes, and dislikes offline**: Writes update Firestore's local cache immediately and sync automatically when the connection returns. After a short wait (`1.5s`), the app shows `"Will be sent when you are back online"` instead of asking you to retry (preventing duplicate counter-reviews).
+
 ## Testing
 
 Unit and widget tests are in the `test/` folder. They use fake services and fake storage, so they need no emulator, internet connection or Firebase account. Run these commands in the project folder, after `flutter pub get`:
@@ -174,10 +180,16 @@ flutter analyze                            # check the code for problems
 
 | Type | Files | What they check |
 |------|-------|-----------------|
-| Unit tests | `models_test.dart`, `providers_test.dart`, `draft_service_test.dart` | Model parsing, the shared app state, and saving, restoring and deleting drafts |
-| Widget tests | The other `*_test.dart` files | Layout on different phone sizes, navigation, form validation, and drafts and the Back button on Write Review |
+| Unit tests | `models_test.dart`, `providers_test.dart`, `draft_service_test.dart`, `auth_provider_test.dart`, `review_service_test.dart` | Model parsing, shared app state, saving/restoring drafts, auth session fallback, and offline write timeouts/queuing |
+| Widget tests | The other `*_test.dart` files (including `challenge_sheet_test.dart`) | Layout on different phone sizes, navigation, form validation, counter-review limits, offline queued feedback, and drafts/Back on Write Review |
 
 `flutter test` should end with "All tests passed!". With Flutter 3.50.0, `flutter analyze` lists `info` notices about the `material.dart` import, but no errors or warnings.
+
+### Remaining known bugs & limitations
+
+- **Android only**: Firebase configuration (`google-services.json`, `firebase_options.dart`) is set up for Android; iOS is not configured.
+- **Transactional writes require a connection**: Posting, editing, or deleting a primary review (and deleting a counter-review) cannot complete offline because Firestore transactions require server acknowledgement; the app times out after 5 seconds with an offline message.
+- **Uncached network posters offline**: Previously viewed movie posters may show from the image cache, while uncached posters require an internet connection to load.
 
 ## Troubleshooting
 
