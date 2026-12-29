@@ -75,13 +75,8 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
   Future<void> _write(
     Future<void> Function(ReviewService service) action, {
     String? success,
-  }) async {
-    try {
-      await action(ReviewService.of(context));
-      if (success != null && mounted) _showMessage(success);
-    } on ReviewServiceException catch (e) {
-      if (mounted) _showMessage(e.message);
-    }
+  }) {
+    return runReviewWrite(context, action, successMessage: success);
   }
 
   String? _signedInUid() {
@@ -137,49 +132,10 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
   }
 
   void _openChallengeSheet(Review review) {
-    final TextEditingController controller = TextEditingController();
-
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: AppColors.surface,
-      isScrollControlled: true,
-      builder: (BuildContext sheetContext) {
-        return Padding(
-          padding: EdgeInsets.only(
-            left: AppSpacing.m,
-            right: AppSpacing.m,
-            top: AppSpacing.m,
-            bottom:
-                MediaQuery.of(sheetContext).viewInsets.bottom + AppSpacing.m,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              Text('Challenge ${review.username}', style: AppText.title),
-              const SizedBox(height: AppSpacing.m),
-              TextField(
-                controller: controller,
-                autofocus: true,
-                maxLines: 4,
-                decoration: const InputDecoration(
-                  hintText: 'Write your counter review...',
-                ),
-              ),
-              const SizedBox(height: AppSpacing.m),
-              ElevatedButton(
-                onPressed: () {
-                  final String text = controller.text.trim();
-                  if (text.isEmpty) return;
-                  Navigator.pop(sheetContext);
-                  _postCounter(review, text);
-                },
-                child: const Text('Post Counter Review'),
-              ),
-            ],
-          ),
-        );
-      },
+    showChallengeSheet(
+      context,
+      username: review.username,
+      onSubmit: (String text) => _postCounter(review, text),
     );
   }
 

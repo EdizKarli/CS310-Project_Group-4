@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/widgets.dart';
 import 'package:provider/provider.dart';
@@ -21,14 +23,31 @@ class ReviewServiceException implements Exception {
 /// documents, and a new list is sent whenever one of them changes, so every
 /// screen updates on its own without a manual refresh.
 class ReviewService {
-  ReviewService({FirebaseFirestore? firestore}) : _customDb = firestore;
+  ReviewService({
+    FirebaseFirestore? firestore,
+    this.writeTimeout = const Duration(seconds: 5),
+    this.queuedWriteTimeout = const Duration(milliseconds: 1500),
+  }) : _customDb = firestore;
 
   /// The service registered with Provider in `main.dart`. Falls back to a new
   /// instance when no provider is found.
   static ReviewService of(BuildContext context) =>
       Provider.of<ReviewService?>(context, listen: false) ?? ReviewService();
 
+  static const String offlineMessage =
+      'You are offline. Please check your connection and try again.';
+  static const String queuedOfflineMessage =
+      'Will be sent when you are back online';
+
   final FirebaseFirestore? _customDb;
+  final Duration writeTimeout;
+  final Duration queuedWriteTimeout;
+
+  bool _lastWriteQueued = false;
+
+  /// True if the most recent queued write timed out waiting for the server and
+  /// will sync automatically when connectivity returns.
+  bool get lastWriteQueued => _lastWriteQueued;
 
   // Looked up on first use, so creating a ReviewService never needs Firebase.
   FirebaseFirestore get _db => _customDb ?? FirebaseFirestore.instance;
@@ -88,56 +107,63 @@ class ReviewService {
   }
 
   Future<void> saveReview(Review review) {
-    return _write('Could not save your review. Please try again.', () {
-      return _db.runTransaction<void>((Transaction tx) async {
-        final DocumentReference<Map<String, dynamic>> reviewRef =
-            _reviews.doc(review.id);
-        final DocumentReference<Map<String, dynamic>> movieRef =
-            _movies.doc(review.movieId);
-        final DocumentSnapshot<Map<String, dynamic>> existing =
-            await tx.get(reviewRef);
-        final Map<String, dynamic>? oldData = existing.data();
+    return runTransactionalWrite(
+      'Could not save your review. Please try again.',
+      () {
+        return _db.runTransaction<void>((Transaction tx) async {
+          final DocumentReference<Map<String, dynamic>> reviewRef =
+              _reviews.doc(review.id);
+          final DocumentReference<Map<String, dynamic>> movieRef =
+              _movies.doc(review.movieId);
+          final DocumentSnapshot<Map<String, dynamic>> existing =
+              await tx.get(reviewRef);
+          final Map<String, dynamic>? oldData = existing.data();
 
-        if (oldData == null) {
-          tx.set(reviewRef, review.toMap());
-          tx.update(movieRef, <String, dynamic>{
-            'reviewCount': FieldValue.increment(1),
-            'ratingTotal': FieldValue.increment(review.rating),
+          if (oldData == null) {
+            tx.set(reviewRef, review.toMap());
+            tx.update(movieRef, <String, dynamic>{
+              'reviewCount': FieldValue.increment(1),
+              'ratingTotal': FieldValue.increment(review.rating),
+            });
+            return;
+          }
+
+          final Review oldReview = Review.fromMap(existing.id, oldData);
+          tx.update(reviewRef, <String, dynamic>{
+            'rating': review.rating,
+            'text': review.text,
+            'updatedAt': FieldValue.serverTimestamp(),
           });
-          return;
-        }
-
-        final Review oldReview = Review.fromMap(existing.id, oldData);
-        tx.update(reviewRef, <String, dynamic>{
-          'rating': review.rating,
-          'text': review.text,
-          'updatedAt': FieldValue.serverTimestamp(),
+          tx.update(movieRef, <String, dynamic>{
+            'ratingTotal':
+                FieldValue.increment(review.rating - oldReview.rating),
+          });
         });
-        tx.update(movieRef, <String, dynamic>{
-          'ratingTotal': FieldValue.increment(review.rating - oldReview.rating),
-        });
-      });
-    });
+      },
+    );
   }
 
   Future<void> deleteReview(Review review) {
-    return _write('Could not delete your review. Please try again.', () {
-      return _db.runTransaction<void>((Transaction tx) async {
-        final DocumentReference<Map<String, dynamic>> reviewRef =
-            _reviews.doc(review.id);
-        final DocumentSnapshot<Map<String, dynamic>> existing =
-            await tx.get(reviewRef);
-        final Map<String, dynamic>? data = existing.data();
-        if (data == null) return;
+    return runTransactionalWrite(
+      'Could not delete your review. Please try again.',
+      () {
+        return _db.runTransaction<void>((Transaction tx) async {
+          final DocumentReference<Map<String, dynamic>> reviewRef =
+              _reviews.doc(review.id);
+          final DocumentSnapshot<Map<String, dynamic>> existing =
+              await tx.get(reviewRef);
+          final Map<String, dynamic>? data = existing.data();
+          if (data == null) return;
 
-        final Review stored = Review.fromMap(existing.id, data);
-        tx.delete(reviewRef);
-        tx.update(_movies.doc(stored.movieId), <String, dynamic>{
-          'reviewCount': FieldValue.increment(-1),
-          'ratingTotal': FieldValue.increment(-stored.rating),
+          final Review stored = Review.fromMap(existing.id, data);
+          tx.delete(reviewRef);
+          tx.update(_movies.doc(stored.movieId), <String, dynamic>{
+            'reviewCount': FieldValue.increment(-1),
+            'ratingTotal': FieldValue.increment(-stored.rating),
+          });
         });
-      });
-    });
+      },
+    );
   }
 
   Future<void> toggleReviewLike(Review review, String uid) {
@@ -161,21 +187,24 @@ class ReviewService {
   }
 
   Future<void> addCounterReview(CounterReview counter) {
-    return _write('Could not post your counter review. Please try again.', () {
-      final WriteBatch batch = _db.batch();
-      batch.set(_counterReviews.doc(), counter.toMap());
-      batch.update(_reviews.doc(counter.reviewId), <String, dynamic>{
-        'counterCount': FieldValue.increment(1),
-      });
-      batch.update(_movies.doc(counter.movieId), <String, dynamic>{
-        'debateCount': FieldValue.increment(1),
-      });
-      return batch.commit();
-    });
+    return runQueuedWrite(
+      'Could not post your counter review. Please try again.',
+      () {
+        final WriteBatch batch = _db.batch();
+        batch.set(_counterReviews.doc(), counter.toMap());
+        batch.update(_reviews.doc(counter.reviewId), <String, dynamic>{
+          'counterCount': FieldValue.increment(1),
+        });
+        batch.update(_movies.doc(counter.movieId), <String, dynamic>{
+          'debateCount': FieldValue.increment(1),
+        });
+        return batch.commit();
+      },
+    );
   }
 
   Future<void> deleteCounterReview(CounterReview counter) {
-    return _write(
+    return runTransactionalWrite(
       'Could not delete your counter review. Please try again.',
       () {
         return _db.runTransaction<void>((Transaction tx) async {
@@ -225,7 +254,7 @@ class ReviewService {
     required String otherField,
     required bool isOn,
   }) {
-    return _write('Could not save your reaction. Please try again.', () {
+    return runQueuedWrite('Could not save your reaction. Please try again.', () {
       return ref.update(
         isOn
             ? <String, dynamic>{field: FieldValue.arrayRemove(<String>[uid])}
@@ -237,12 +266,47 @@ class ReviewService {
     });
   }
 
-  Future<void> _write(
+  /// Runs a Firestore transaction with a short timeout so saving or deleting
+  /// does not hang indefinitely when the device is offline.
+  @visibleForTesting
+  Future<void> runTransactionalWrite(
     String errorMessage,
     Future<void> Function() action,
   ) async {
+    _lastWriteQueued = false;
     try {
-      await action();
+      await action().timeout(writeTimeout);
+    } on TimeoutException {
+      throw const ReviewServiceException(offlineMessage);
+    } on FirebaseException catch (e) {
+      if (e.code == 'unavailable' || e.code == 'deadline-exceeded') {
+        throw const ReviewServiceException(offlineMessage);
+      }
+      throw ReviewServiceException(errorMessage);
+    } catch (_) {
+      throw ReviewServiceException(errorMessage);
+    }
+  }
+
+  /// Runs a Firestore write that queues locally offline (batch or update).
+  /// When waiting for the server times out, marks [lastWriteQueued] so the UI
+  /// informs the user instead of asking them to retry and create duplicates.
+  @visibleForTesting
+  Future<void> runQueuedWrite(
+    String errorMessage,
+    Future<void> Function() action,
+  ) async {
+    _lastWriteQueued = false;
+    try {
+      await action().timeout(queuedWriteTimeout);
+    } on TimeoutException {
+      _lastWriteQueued = true;
+    } on FirebaseException catch (e) {
+      if (e.code == 'unavailable' || e.code == 'deadline-exceeded') {
+        _lastWriteQueued = true;
+        return;
+      }
+      throw ReviewServiceException(errorMessage);
     } catch (_) {
       throw ReviewServiceException(errorMessage);
     }

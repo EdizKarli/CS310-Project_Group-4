@@ -1,7 +1,36 @@
 import 'package:flutter/material.dart';
 
+import '../services/review_service.dart';
 import '../utils/app_colors.dart';
 import '../utils/app_styles.dart';
+
+/// Runs a [ReviewService] write and shows either [successMessage], an offline
+/// queued notice, or an error SnackBar.
+Future<void> runReviewWrite(
+  BuildContext context,
+  Future<void> Function(ReviewService service) action, {
+  String? successMessage,
+}) async {
+  final ReviewService service = ReviewService.of(context);
+  final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+  try {
+    await action(service);
+    if (!context.mounted) return;
+    final String? message = service.lastWriteQueued
+        ? ReviewService.queuedOfflineMessage
+        : successMessage;
+    if (message != null) {
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(message)));
+    }
+  } on ReviewServiceException catch (e) {
+    if (!context.mounted) return;
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(e.message)));
+  }
+}
 
 Future<bool> confirmDelete(
   BuildContext context, {
@@ -144,6 +173,114 @@ class AuthorRow extends StatelessWidget {
         ),
         ?trailing,
       ],
+    );
+  }
+}
+
+/// Opens the shared bottom sheet for writing a counter-review against [username].
+Future<void> showChallengeSheet(
+  BuildContext context, {
+  required String username,
+  required ValueChanged<String> onSubmit,
+}) {
+  return showModalBottomSheet<void>(
+    context: context,
+    backgroundColor: AppColors.surface,
+    isScrollControlled: true,
+    builder: (BuildContext _) => ChallengeSheet(
+      username: username,
+      onSubmit: onSubmit,
+    ),
+  );
+}
+
+/// Shared bottom-sheet form for challenging a review with a counter-review.
+class ChallengeSheet extends StatefulWidget {
+  const ChallengeSheet({
+    super.key,
+    required this.username,
+    required this.onSubmit,
+  });
+
+  static const int maxLength = 500;
+
+  final String username;
+  final ValueChanged<String> onSubmit;
+
+  @override
+  State<ChallengeSheet> createState() => _ChallengeSheetState();
+}
+
+class _ChallengeSheetState extends State<ChallengeSheet> {
+  final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
+  final TextEditingController _controller = TextEditingController();
+  bool _triedToSubmit = false;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    setState(() => _triedToSubmit = true);
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+
+    final String text = _controller.text.trim();
+    if (Navigator.of(context).canPop()) {
+      Navigator.of(context).pop();
+    }
+    widget.onSubmit(text);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.only(
+        left: AppSpacing.m,
+        right: AppSpacing.m,
+        top: AppSpacing.m,
+        bottom: MediaQuery.of(context).viewInsets.bottom + AppSpacing.m,
+      ),
+      child: Form(
+        key: _formKey,
+        autovalidateMode: _triedToSubmit
+            ? AutovalidateMode.always
+            : AutovalidateMode.disabled,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Text('Challenge ${widget.username}', style: AppText.title),
+            const SizedBox(height: AppSpacing.m),
+            TextFormField(
+              controller: _controller,
+              autofocus: true,
+              maxLines: 4,
+              maxLength: ChallengeSheet.maxLength,
+              decoration: const InputDecoration(
+                hintText: 'Write your counter review...',
+              ),
+              validator: (String? value) {
+                final String text = value?.trim() ?? '';
+                if (text.isEmpty) {
+                  return 'Please write your counter review.';
+                }
+                if (text.length > ChallengeSheet.maxLength) {
+                  return 'Counter review must be at most '
+                      '${ChallengeSheet.maxLength} characters.';
+                }
+                return null;
+              },
+            ),
+            const SizedBox(height: AppSpacing.m),
+            ElevatedButton(
+              onPressed: _submit,
+              child: const Text('Post Counter Review'),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
