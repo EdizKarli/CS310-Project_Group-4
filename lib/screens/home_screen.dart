@@ -8,6 +8,7 @@ import '../services/review_service.dart';
 import '../services/settings_service.dart';
 import '../utils/app_colors.dart';
 import '../utils/app_styles.dart';
+import '../utils/text_utils.dart';
 import '../widgets/app_bottom_nav.dart';
 import '../widgets/auth_components.dart';
 import '../widgets/common_widgets.dart';
@@ -484,7 +485,7 @@ class _HotDebateCard extends StatelessWidget {
                 children: <Widget>[
                   PillButton(
                     icon: Icons.forum_outlined,
-                    label: '${review.counterCount} Counter Reviews',
+                    label: countText(review.counterCount, 'Counter Review'),
                     onTap: onCounterReviews,
                   ),
                   PillButton(

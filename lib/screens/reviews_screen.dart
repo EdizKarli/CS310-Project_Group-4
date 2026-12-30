@@ -8,6 +8,7 @@ import '../services/review_service.dart';
 import '../services/settings_service.dart';
 import '../utils/app_colors.dart';
 import '../utils/app_styles.dart';
+import '../utils/text_utils.dart';
 import '../widgets/common_widgets.dart';
 import '../widgets/review_widgets.dart';
 import 'counter_reviews_screen.dart';
@@ -383,7 +384,7 @@ class _ReviewCardState extends State<_ReviewCard> {
                 ),
                 PillButton(
                   icon: Icons.forum_outlined,
-                  label: '${r.counterCount} Counter Reviews',
+                  label: countText(r.counterCount, 'Counter Review'),
                   onTap: widget.onCounterReviews,
                 ),
                 PillButton(

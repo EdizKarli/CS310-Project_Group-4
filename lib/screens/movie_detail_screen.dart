@@ -9,6 +9,7 @@ import '../providers/movie_provider.dart';
 import '../services/review_service.dart';
 import '../utils/app_colors.dart';
 import '../utils/app_styles.dart';
+import '../utils/text_utils.dart';
 import '../widgets/app_bottom_nav.dart';
 import '../widgets/common_widgets.dart';
 import '../widgets/movie_widgets.dart';
@@ -398,8 +399,8 @@ class _MovieHeader extends StatelessWidget {
                   MovieRatingBox(rating: movie.rating),
                   const SizedBox(height: AppSpacing.s),
                   Text(
-                    '${movie.reviewCount} REVIEWS · '
-                    '${movie.debateCount} DEBATES',
+                    '${countText(movie.reviewCount, 'REVIEW')} · '
+                    '${countText(movie.debateCount, 'DEBATE')}',
                     style: AppText.overline,
                   ),
                 ],
@@ -499,7 +500,7 @@ class _TopReviewCard extends StatelessWidget {
                 ),
                 PillButton(
                   icon: Icons.forum_outlined,
-                  label: '${review.counterCount} Counter Reviews',
+                  label: countText(review.counterCount, 'Counter Review'),
                   onTap: onCounterReviews,
                 ),
                 PillButton(
