@@ -7,6 +7,7 @@ import '../providers/auth_provider.dart';
 import '../services/review_service.dart';
 import '../utils/app_colors.dart';
 import '../utils/app_styles.dart';
+import '../utils/text_utils.dart';
 import '../widgets/common_widgets.dart';
 import '../widgets/review_widgets.dart';
 import 'profile_screen.dart';
@@ -236,7 +237,7 @@ class _CounterReviewsScreenState extends State<CounterReviewsScreen> {
       );
     } else {
       final List<CounterReview> counters = snapshot.data!;
-      title = '${counters.length} Counter Reviews';
+      title = countText(counters.length, 'Counter Review');
       content = Column(
         children: <Widget>[
           for (final CounterReview c in counters)

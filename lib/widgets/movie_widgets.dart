@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/movie.dart';
 import '../utils/app_colors.dart';
 import '../utils/app_styles.dart';
+import '../utils/text_utils.dart';
 
 /// Movie poster. Shows a placeholder box when there is no image.
 class MoviePoster extends StatelessWidget {
@@ -122,8 +123,8 @@ class MovieListCard extends StatelessWidget {
                     ),
                     const SizedBox(height: AppSpacing.s),
                     Text(
-                      '${movie.reviewCount} REVIEWS · '
-                      '${movie.debateCount} DEBATES',
+                      '${countText(movie.reviewCount, 'REVIEW', 'REVIEWS')} · '
+                      '${countText(movie.debateCount, 'DEBATE', 'DEBATES')}',
                       style: AppText.overline,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,

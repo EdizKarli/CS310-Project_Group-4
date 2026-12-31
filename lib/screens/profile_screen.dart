@@ -11,6 +11,7 @@ import '../services/movie_service.dart';
 import '../services/review_service.dart';
 import '../utils/app_colors.dart';
 import '../utils/app_styles.dart';
+import '../utils/text_utils.dart';
 import '../widgets/common_widgets.dart';
 import '../widgets/review_widgets.dart';
 import 'counter_reviews_screen.dart';
@@ -461,7 +462,10 @@ class _ProfileItemCard extends StatelessWidget {
                   const Icon(Icons.forum_outlined,
                       size: 16, color: AppColors.textSecondary),
                   const SizedBox(width: AppSpacing.xs),
-                  Text('$counterCount counter reviews', style: AppText.caption),
+                  Text(
+                    countText(counterCount!, 'counter review'),
+                    style: AppText.caption,
+                  ),
                 ],
               ],
             ),
