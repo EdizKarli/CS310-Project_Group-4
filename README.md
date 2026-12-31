@@ -164,6 +164,9 @@ Reviews, movies and accounts live in Firebase. The app also keeps some data on t
 
 ### Offline behavior & counter-review rules
 
+- **Movies offline**: Without a connection, Home, Search and Movie Detail show the movies that were loaded last time. Home has a banner that says the phone is offline and when the movies were last updated.
+- **Back online**: `MovieProvider` keeps listening to Firestore, so new data arrives by itself and the banner goes away. No manual refresh is needed.
+- **Nothing saved yet**: If the phone is offline and no movies are saved, Home says so and shows a **Retry** button instead of "No movies yet".
 - **Counter-review form (`ChallengeSheet`)**: Limited to **500 characters** with a character counter; submitting an empty or whitespace-only counter-review shows an inline validation error.
 - **Saving or deleting reviews offline**: Uses a Firestore transaction (to keep movie review counts and averages consistent) with a 5-second timeout, showing `"You are offline. Please check your connection and try again."` instead of loading forever. Any unfinished review remains saved in your local draft.
 - **Posting counter-reviews, likes, and dislikes offline**: Writes update Firestore's local cache immediately and sync automatically when the connection returns. After a short wait (`1.5s`), the app shows `"Will be sent when you are back online"` instead of asking you to retry (preventing duplicate counter-reviews).
@@ -180,8 +183,8 @@ flutter analyze                            # check the code for problems
 
 | Type | Files | What they check |
 |------|-------|-----------------|
-| Unit tests | `models_test.dart`, `providers_test.dart`, `draft_service_test.dart`, `auth_provider_test.dart`, `review_service_test.dart` | Model parsing, shared app state, saving/restoring drafts, auth session fallback, and offline write timeouts/queuing |
-| Widget tests | The other `*_test.dart` files (including `challenge_sheet_test.dart`) | Layout on different phone sizes, navigation, form validation, counter-review limits, offline queued feedback, and drafts/Back on Write Review |
+| Unit tests | `models_test.dart`, `providers_test.dart`, `draft_service_test.dart`, `auth_provider_test.dart`, `review_service_test.dart` | Model parsing, shared app state, the offline state of the movies, saving/restoring drafts, auth session fallback, and offline write timeouts/queuing |
+| Widget tests | The other `*_test.dart` files (including `challenge_sheet_test.dart`) | Layout on different phone sizes, navigation, the offline banner and Retry on Home, form validation, counter-review limits, offline queued feedback, and drafts/Back on Write Review |
 
 `flutter test` should end with "All tests passed!". With Flutter 3.50.0, `flutter analyze` lists `info` notices about the `material.dart` import, but no errors or warnings.
 
@@ -211,7 +214,7 @@ lib/
 ├── providers/             # Shared app state with Provider (auth, movies, the user's own reviews)
 ├── screens/               # One file per screen, e.g. home_screen.dart
 ├── services/              # Firestore, Firebase Auth and Shared Preferences access (no widget talks to them directly)
-├── utils/                 # Shared design files: app_colors.dart, app_styles.dart, app_theme.dart
+├── utils/                 # Shared design files (app_colors, app_styles, app_theme) and text_utils.dart for "1 Review" / "2 Reviews"
 └── widgets/               # Reusable widgets: movie cards, review buttons, chips, bottom navigation
 test/                      # Unit and widget tests (with fake services)
 ```
@@ -229,7 +232,7 @@ Shared app state is managed with **Provider**. All providers are created once in
 | Provider | Holds | Used by |
 |----------|-------|---------|
 | `AuthProvider` | The signed-in user, login / sign-up / logout and their errors | AuthGate, Login, Sign Up, Forgot Password, Profile |
-| `MovieProvider` | The movie list from Firestore, with loading and error state | Home, Search Results, Movie Detail |
+| `MovieProvider` | The movie list from Firestore, with loading, error and offline state | Home, Search Results, Movie Detail |
 | `UserReviewsProvider` | The signed-in user's own reviews and counter-reviews, and their like total | Profile |
 | `ReviewService` | Firestore access for reviews and counter-reviews | Movie Detail, Reviews, Counter Reviews, Write Review, Profile, Home (Hot Debates) |
 
