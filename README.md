@@ -25,6 +25,7 @@ CineDeb is our CS310 term project. It is built in steps, and each step builds on
 | Step 2.1 – Wireframes | A wireframe for every core screen, showing the layout and how users move between screens |
 | Step 2.2 – Flutter UI | The approved screens built in Flutter with working navigation |
 | Step 3 – Data and core features | Firebase authentication, data from Firestore, working reviews and shared app state |
+| Step 4 – Demo Video | Live Video Demonstration |
 | Step 5 – Offline support, testing and release | Data that survives restarts, offline use, automated tests, bug fixes and a release APK |
 
 ### Step 3 – Data and core features
@@ -82,7 +83,7 @@ Film enthusiasts and casual moviegoers who want to read balanced viewpoints inst
 | 3 | Forgot Password | Ask for a password reset link by email. |
 | 4 | Home / Discover | The main hub: search bar, quick-access tiles, Trending Now, Hot Debates and All Movies. |
 | 5 | Search Results | Movies that match a search, with Year, Rating and Genre filters and a sort option. |
-| 6 | Movie Detail | Poster, year, genres, average rating, summary and the top reviews of one movie. Write, edit or delete your own review. |
+| 6 | Movie Detail | Poster, year, genres, average rating, summary and the top reviews of one movie. Like, dislike or challenge the top reviews, and write, edit or delete your own review. |
 | 7 | Reviews | All reviews of a movie, with a sort option (remembered after restart) and Like, Dislike, Counter Reviews and Challenge buttons. |
 | 8 | Counter Reviews | The original review at the top and all of its counter-reviews below it. |
 | 9 | Write Review | A form to write a new review or edit your own: a 1–10 rating, the review text (up to 500 characters), inline errors and a confirmation dialog. Restores an unfinished review and asks before discarding it. |
@@ -94,7 +95,7 @@ Film enthusiasts and casual moviegoers who want to read balanced viewpoints inst
 2. After logging in or signing up, the user lands on **Home**.
 3. From Home, the user searches for a movie (→ **Search Results**) or taps a movie (→ **Movie Detail**).
 4. On Movie Detail, the user reads the top reviews, opens all **Reviews**, or taps **Write a Review** (or edits their own review).
-5. Any review can be challenged from **Reviews** or **Counter Reviews**.
+5. Any review can be challenged from **Movie Detail**, **Reviews** or **Counter Reviews**.
 6. The bottom bar switches between **Home** and **Profile**. **Log Out** on Profile goes back to Login, and the back button cannot reopen the app's screens.
 
 ## Getting Started
@@ -106,7 +107,7 @@ Film enthusiasts and casual moviegoers who want to read balanced viewpoints inst
 | Flutter | **3.50.0** (stable channel) |
 | Dart | 3.14.0 (comes with Flutter) |
 | Android SDK | API 36 (installed with Android Studio) |
-| Emulator | Pixel 9a, Android API 36 |
+| Emulator | Pixel 7 and Pixel 9a, Android API 36 |
 
 Check your setup with:
 
@@ -141,7 +142,7 @@ The easiest way to try the app is the release APK:
 3. Start an Android emulator, either from Android Studio (**Device Manager → ▶**) or from the terminal:
    ```bash
    flutter emulators                         # list your emulators
-   flutter emulators --launch <emulator_id>  # e.g. Pixel_9a
+   flutter emulators --launch <emulator_id>  # e.g. Pixel_7
    ```
 4. Run the app:
    ```bash
