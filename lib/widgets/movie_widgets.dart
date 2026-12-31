@@ -123,8 +123,8 @@ class MovieListCard extends StatelessWidget {
                     ),
                     const SizedBox(height: AppSpacing.s),
                     Text(
-                      '${countText(movie.reviewCount, 'REVIEW')} · '
-                      '${countText(movie.debateCount, 'DEBATE')}',
+                      '${countText(movie.reviewCount, 'REVIEW', 'REVIEWS')} · '
+                      '${countText(movie.debateCount, 'DEBATE', 'DEBATES')}',
                       style: AppText.overline,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
