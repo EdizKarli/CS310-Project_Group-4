@@ -119,17 +119,20 @@ final List<CounterReview> testCounterReviews = <CounterReview>[
 
 /// Returns a fixed movie list instead of reading Firestore. With [fail] set
 /// the stream sends an error, and with [neverLoads] it never sends anything,
-/// to test the error and loading states.
+/// to test the error and loading states. With [updates] set, the lists added
+/// to it are sent instead, for example to go offline and back online.
 class FakeMovieService extends MovieService {
   FakeMovieService({
     List<Movie>? movies,
     this.fail = false,
     this.neverLoads = false,
+    this.updates,
   }) : movies = movies ?? testMovies;
 
   final List<Movie> movies;
   bool fail;
   final bool neverLoads;
+  final StreamController<MovieListUpdate>? updates;
 
   /// How many times the movies were requested.
   int watchCount = 0;
@@ -137,6 +140,7 @@ class FakeMovieService extends MovieService {
   @override
   Stream<MovieListUpdate> watchMovies(String uid) {
     watchCount++;
+    if (updates != null) return updates!.stream;
     if (neverLoads) return StreamController<MovieListUpdate>().stream;
     if (fail) {
       return Stream<MovieListUpdate>.error(Exception('Firestore is offline'));

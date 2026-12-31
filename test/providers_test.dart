@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:cinedeb/models/counter_review.dart';
 import 'package:cinedeb/models/movie.dart';
 import 'package:cinedeb/models/review.dart';
 import 'package:cinedeb/providers/movie_provider.dart';
 import 'package:cinedeb/providers/user_reviews_provider.dart';
+import 'package:cinedeb/services/movie_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'test_data.dart';
@@ -87,6 +90,58 @@ void main() {
       await settle();
       expect(service.watchCount, 2);
       expect(provider.movies, hasLength(3));
+    });
+  });
+
+  group('MovieProvider offline', () {
+    test('marks saved movies as out of date until new data arrives', () async {
+      final StreamController<MovieListUpdate> updates =
+          StreamController<MovieListUpdate>();
+      addTearDown(updates.close);
+      final MovieProvider provider = MovieProvider(
+        movieService: FakeMovieService(updates: updates),
+      )..updateUser('u1');
+      addTearDown(provider.dispose);
+
+      // No connection: Firestore sends the copy saved on the phone.
+      final DateTime savedTime = DateTime(2026, 12, 20, 18, 30);
+      updates.add(
+        MovieListUpdate(
+          movies: testMovies,
+          fromCache: true,
+          lastUpdated: savedTime,
+        ),
+      );
+      await settle();
+      expect(provider.movies, hasLength(3));
+      expect(provider.mayBeOutdated, isTrue);
+      expect(provider.lastUpdated, savedTime);
+
+      // The connection is back and the server sends the list.
+      final DateTime newTime = DateTime(2026, 12, 26, 14, 5);
+      updates.add(MovieListUpdate(movies: testMovies, lastUpdated: newTime));
+      await settle();
+      expect(provider.mayBeOutdated, isFalse);
+      expect(provider.lastUpdated, newTime);
+    });
+
+    test('logging out clears the offline mark', () async {
+      final StreamController<MovieListUpdate> updates =
+          StreamController<MovieListUpdate>.broadcast();
+      addTearDown(updates.close);
+      final MovieProvider provider = MovieProvider(
+        movieService: FakeMovieService(updates: updates),
+      )..updateUser('u1');
+      addTearDown(provider.dispose);
+
+      updates.add(MovieListUpdate(movies: testMovies, fromCache: true));
+      await settle();
+      expect(provider.mayBeOutdated, isTrue);
+
+      provider.updateUser(null);
+      expect(provider.mayBeOutdated, isFalse);
+      expect(provider.lastUpdated, isNull);
+      expect(provider.movies, isEmpty);
     });
   });
 

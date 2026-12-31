@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:cinedeb/models/movie.dart';
 import 'package:cinedeb/models/review.dart';
 import 'package:cinedeb/screens/home_screen.dart';
 import 'package:cinedeb/screens/profile_screen.dart';
+import 'package:cinedeb/services/movie_service.dart';
 import 'package:cinedeb/utils/app_theme.dart';
 import 'package:cinedeb/widgets/movie_widgets.dart';
 import 'package:flutter/material.dart';
@@ -153,6 +156,77 @@ void main() {
       findsOneWidget,
     );
     expect(find.byType(MovieListCard), findsNothing);
+  });
+
+  testWidgets('Offline banner shows for saved movies and hides when online', (
+    WidgetTester tester,
+  ) async {
+    setScreenSize(tester, const Size(412, 915));
+    final StreamController<MovieListUpdate> updates =
+        StreamController<MovieListUpdate>.broadcast();
+    addTearDown(updates.close);
+    await tester.pumpWidget(
+      withProviders(
+        MaterialApp(theme: AppTheme.dark, home: const HomeScreen()),
+        movieService: FakeMovieService(updates: updates),
+        signedInAs: testUser,
+      ),
+    );
+
+    // No connection: the movies saved on the phone are shown with the banner.
+    updates.add(
+      MovieListUpdate(
+        movies: testMovies,
+        fromCache: true,
+        lastUpdated: DateTime(2026, 12, 26, 9, 5),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(OfflineBanner), findsOneWidget);
+    expect(
+      find.text(
+        'You are offline. Showing saved movies. Last updated 26/12 at 09:05.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.byType(TrendingMovieTile), findsWidgets);
+
+    // Back online: fresh data arrives and the banner goes away.
+    updates.add(MovieListUpdate(movies: testMovies));
+    await tester.pumpAndSettle();
+    expect(find.byType(OfflineBanner), findsNothing);
+    expect(find.byType(TrendingMovieTile), findsWidgets);
+  });
+
+  testWidgets('Offline with no saved movies shows Retry, not "No movies yet"', (
+    WidgetTester tester,
+  ) async {
+    setScreenSize(tester, const Size(412, 915));
+    final StreamController<MovieListUpdate> updates =
+        StreamController<MovieListUpdate>.broadcast();
+    addTearDown(updates.close);
+    final FakeMovieService service = FakeMovieService(updates: updates);
+    await tester.pumpWidget(
+      withProviders(
+        MaterialApp(theme: AppTheme.dark, home: const HomeScreen()),
+        movieService: service,
+        signedInAs: testUser,
+      ),
+    );
+
+    updates.add(const MovieListUpdate(movies: <Movie>[], fromCache: true));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('You are offline and no movies are saved on this phone yet.'),
+      findsOneWidget,
+    );
+    expect(find.text('No movies yet.'), findsNothing);
+    expect(find.byType(OfflineBanner), findsNothing);
+
+    // Retry loads the movies again.
+    await tester.tap(find.text('Retry'));
+    await tester.pump();
+    expect(service.watchCount, 2);
   });
 
   testWidgets('Sort sheet changes the order of All Movies', (
