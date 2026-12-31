@@ -25,6 +25,7 @@ CineDeb is our CS310 term project. It is built in steps, and each step builds on
 | Step 2.1 – Wireframes | A wireframe for every core screen, showing the layout and how users move between screens |
 | Step 2.2 – Flutter UI | The approved screens built in Flutter with working navigation |
 | Step 3 – Data and core features | Firebase authentication, data from Firestore, working reviews and shared app state |
+| Step 5 – Offline support, testing and release | Data that survives restarts, offline use, automated tests, bug fixes and a release APK |
 
 ### Step 3 – Data and core features
 
@@ -36,6 +37,18 @@ In this step the Step 2 interface becomes a working app:
 - **Shared Preferences** remembers the chosen sort order on Home and on the Reviews screen.
 - **Provider** manages the shared state (signed-in user, movie list, the user's own reviews), so a change on one screen shows up on the others right away.
 - Every screen that loads data shows a loading indicator, a message when there is no data and an error message when loading fails.
+
+### Step 5 – Offline support, testing and release
+
+In this step the app was made ready to hand over:
+
+- **Movies offline**: Firestore's offline cache keeps the movies on the phone. Without a connection, Home shows them with a banner and the time of the last update. If nothing is saved yet, Home shows an offline message and a **Retry** button.
+- **Actions offline**: saving or deleting a review stops after a short time with a clear offline message. Counter-reviews, likes and dislikes are sent later, and the app says so.
+- **Review drafts**: an unfinished review is saved on the phone for each user and movie, and filled in again when Write Review opens.
+- **Login and logout**: the Firestore offline copy is cleared on logout, and a signed-in user who opens the app offline stays signed in.
+- **Bug fixes**: each fixed bug is recorded as a GitHub Issue with a link to its fix commit.
+- **Tests**: unit and widget tests with fake services, so they need no Firebase or internet connection (see [Testing](#testing)).
+- **Release**: the app is named CineDeb, has its own launcher icon and version 1.0.0, and the release APK is published as the GitHub Release **v1.0**.
 
 ## About the App
 
@@ -101,6 +114,18 @@ Check your setup with:
 flutter --version
 flutter doctor
 ```
+
+### Install the APK
+
+The easiest way to try the app is the release APK:
+
+1. Open the [v1.0 release](https://github.com/EdizKarli/CS310-Project_Group-4/releases/tag/v1.0) and download `app-release.apk`.
+2. Install it:
+   - **On an emulator:** drag the file onto the emulator window, or run `adb install app-release.apk`.
+   - **On a phone:** open the file and allow installing apps from this source when Android asks.
+3. Open **CineDeb** and log in with the test account given in our submission PDF, or create a new account.
+
+> The APK is signed with the default debug key, so Android may warn that the app is from an unknown developer. Choose to install it anyway.
 
 ### Run the app
 
@@ -186,13 +211,13 @@ flutter analyze                            # check the code for problems
 | Unit tests | `models_test.dart`, `providers_test.dart`, `draft_service_test.dart`, `auth_provider_test.dart`, `review_service_test.dart` | Model parsing, shared app state, the offline state of the movies, saving/restoring drafts, auth session fallback, and offline write timeouts/queuing |
 | Widget tests | The other `*_test.dart` files (including `challenge_sheet_test.dart`) | Layout on different phone sizes, navigation, the offline banner and Retry on Home, form validation, counter-review limits, offline queued feedback, and drafts/Back on Write Review |
 
-`flutter test` should end with "All tests passed!". With Flutter 3.50.0, `flutter analyze` lists `info` notices about the `material.dart` import, but no errors or warnings.
+`flutter test` should end with "All tests passed!", and `flutter analyze` should report "No issues found!".
 
 ### Remaining known bugs & limitations
 
 - **Android only**: Firebase configuration (`google-services.json`, `firebase_options.dart`) is set up for Android; iOS is not configured.
 - **Transactional writes require a connection**: Posting, editing, or deleting a primary review (and deleting a counter-review) cannot complete offline because Firestore transactions require server acknowledgement; the app times out after 5 seconds with an offline message.
-- **Uncached network posters offline**: Previously viewed movie posters may show from the image cache, while uncached posters require an internet connection to load.
+- **Posters offline**: Movie posters are loaded from the internet. Posters already shown in the current session may still appear, but after the app is restarted without a connection the posters do not load.
 
 ## Troubleshooting
 
