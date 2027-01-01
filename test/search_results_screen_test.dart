@@ -3,7 +3,7 @@ import 'package:cinedeb/screens/home_screen.dart';
 import 'package:cinedeb/screens/search_results_screen.dart';
 import 'package:cinedeb/utils/app_theme.dart';
 import 'package:cinedeb/widgets/movie_widgets.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'test_data.dart';

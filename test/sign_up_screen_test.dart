@@ -1,6 +1,6 @@
 import 'package:cinedeb/screens/sign_up_screen.dart';
 import 'package:cinedeb/utils/app_theme.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'test_data.dart';
