@@ -104,9 +104,10 @@ Film enthusiasts and casual moviegoers who want to read balanced viewpoints inst
 
 | Tool | Version we use |
 |------|----------------|
-| Flutter | **3.50.0** (stable channel) |
-| Dart | 3.14.0 (comes with Flutter) |
+| Flutter | **3.50.4** (stable channel) |
+| Dart | 3.14.4 (comes with Flutter) |
 | Android SDK | API 36 (installed with Android Studio) |
+| Android build tools | Gradle 9.5.0, Android Gradle Plugin 9.3.1, Kotlin 2.4.20 (already set in the project, nothing to install) |
 | Emulator | Pixel 7 and Pixel 9a, Android API 36 |
 
 Check your setup with:
